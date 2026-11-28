@@ -83,7 +83,7 @@ async function main() {
   const store = await prisma.location.upsert({
     where: { id: "loc-store-1" },
     update: {},
-    create: { id: "loc-store-1", name: "Punto físico principal", type: "STORE", address: "Sede principal" },
+    create: { id: "loc-store-1", name: "Cueros Wears Club", type: "STORE", address: "Sede principal" },
   });
   const factory = await prisma.location.upsert({
     where: { id: "loc-factory" },

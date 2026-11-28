@@ -35,12 +35,24 @@ export async function registerDirectSale(
     return { error: "Elige la tienda en línea o un punto físico" };
   }
 
+  // La tienda en línea ya no mantiene inventario propio: sus ventas se
+  // descuentan del punto físico. "locationId" (el canal elegido) se sigue
+  // guardando tal cual en la venta para el reporte de ventas por canal.
+  let stockLocation = location;
+  if (location.type === "WEB") {
+    const store = await prisma.location.findFirst({ where: { type: "STORE" } });
+    if (!store) return { error: "No se encontró el punto físico principal" };
+    stockLocation = store;
+  }
+
   const item = await prisma.inventoryItem.findUnique({
-    where: { productId_locationId: { productId, locationId } },
+    where: { productId_locationId: { productId, locationId: stockLocation.id } },
     include: { product: true },
   });
   if (!item || item.quantity < quantity) {
-    return { error: `Solo hay ${item?.quantity ?? 0} unidades disponibles en ${location.name}` };
+    return {
+      error: `Solo hay ${item?.quantity ?? 0} unidades disponibles en ${stockLocation.name}`,
+    };
   }
 
   const finalUnitPrice = unitPrice ?? item.product.price;
