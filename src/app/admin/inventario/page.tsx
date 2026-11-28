@@ -19,7 +19,11 @@ export default async function InventarioPage() {
   const [nonAllyLocations, products, allies] = await Promise.all([
     prisma.location.findMany({
       where: { type: { not: "ALLY" } },
-      include: { inventoryItems: { include: { product: { include: { collection: true } } } } },
+      include: {
+        inventoryItems: {
+          include: { product: { include: { collection: true } } },
+        },
+      },
       orderBy: [{ type: "asc" }, { name: "asc" }],
     }),
     prisma.product.findMany({
@@ -36,7 +40,11 @@ export default async function InventarioPage() {
 
   const allyOptions = allies
     .filter((a) => a.location)
-    .map((a) => ({ id: a.id, locationId: a.location!.id, businessName: a.businessName }));
+    .map((a) => ({
+      id: a.id,
+      locationId: a.location!.id,
+      businessName: a.businessName,
+    }));
 
   const productOptions = products.map((p) => ({
     id: p.id,
@@ -55,7 +63,10 @@ export default async function InventarioPage() {
           Aquí manejas el inventario que no pertenece a un aliado comercial —
           incluida la fábrica, para reponer stock. Para el inventario de cada
           aliado, entra a su ficha en{" "}
-          <Link href="/admin/aliados" className="text-wears-gold hover:underline">
+          <Link
+            href="/admin/aliados"
+            className="text-wears-gold hover:underline"
+          >
             Aliados comerciales
           </Link>
           .
@@ -79,7 +90,9 @@ export default async function InventarioPage() {
       </section>
 
       <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
-        <h2 className="mb-3 font-semibold text-wears-black">Recibir mercancía nueva</h2>
+        <h2 className="mb-3 font-semibold text-wears-black">
+          Recibir mercancía nueva
+        </h2>
         <p className="mb-3 text-xs text-wears-espresso/50">
           Para cuando entra mercancía nueva a un canal de Wears (por ejemplo,
           producción que llega a la fábrica).
@@ -96,32 +109,35 @@ export default async function InventarioPage() {
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {nonAllyLocations.map((loc) => (
-          <section
-            key={loc.id}
-            className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm"
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-semibold text-wears-black">{loc.name}</h2>
-              <span className="rounded-full bg-wears-sand px-2 py-0.5 text-xs text-wears-espresso/70">
-                {LOCATION_TYPE_LABEL[loc.type]}
-              </span>
-            </div>
-            <LocationInventoryBrowser
-              items={loc.inventoryItems
-                .filter((item) => item.product.active)
-                .map((item) => ({
-                  id: item.id,
-                  name: item.product.name,
-                  size: item.product.size,
-                  quantity: item.quantity,
-                  minStock: item.product.minStock,
-                  collectionId: item.product.collectionId ?? "sin-coleccion",
-                  collectionName: item.product.collection?.name ?? "Otros productos",
-                }))}
-            />
-          </section>
-        ))}
+        {nonAllyLocations
+          .filter((loc) => loc.type !== "WEB")
+          .map((loc) => (
+            <section
+              key={loc.id}
+              className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="font-semibold text-wears-black">{loc.name}</h2>
+                <span className="rounded-full bg-wears-sand px-2 py-0.5 text-xs text-wears-espresso/70">
+                  {LOCATION_TYPE_LABEL[loc.type]}
+                </span>
+              </div>
+              <LocationInventoryBrowser
+                items={loc.inventoryItems
+                  .filter((item) => item.product.active)
+                  .map((item) => ({
+                    id: item.id,
+                    name: item.product.name,
+                    size: item.product.size,
+                    quantity: item.quantity,
+                    minStock: item.product.minStock,
+                    collectionId: item.product.collectionId ?? "sin-coleccion",
+                    collectionName:
+                      item.product.collection?.name ?? "Otros productos",
+                  }))}
+              />
+            </section>
+          ))}
       </div>
     </div>
   );
