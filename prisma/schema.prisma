@@ -23,6 +23,11 @@ enum PaymentMethod {
   BANESCO_PANAMA
 }
 
+enum BolivarPaymentType {
+  PUNTO_DE_VENTA
+  PAGO_MOVIL
+}
+
 enum LocationType {
   WEB
   STORE
@@ -261,6 +266,7 @@ model SalePayment {
   amountUSD       Float
   amountVES       Float?
   exchangeRate    Float?
+  bolivarType     BolivarPaymentType?
   createdByUserId String?
   createdBy       User?         @relation(fields: [createdByUserId], references: [id])
   createdAt       DateTime      @default(now())

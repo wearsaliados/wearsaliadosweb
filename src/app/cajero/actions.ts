@@ -38,6 +38,11 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
   BANESCO_PANAMA: "Banesco Panamá",
 };
 
+const BOLIVAR_TYPE_LABEL: Record<string, string> = {
+  PUNTO_DE_VENTA: "Punto de venta",
+  PAGO_MOVIL: "Pago móvil",
+};
+
 const cartLineSchema = z.object({
   productId: z.string().min(1),
   quantity: z.coerce.number().int().positive(),
@@ -48,7 +53,7 @@ const cartLineSchema = z.object({
 const splitSchema = z.object({
   method: z.enum(["EFECTIVO", "BOLIVARES", "USDT", "BANESCO_PANAMA"]),
   amountUSD: z.coerce.number().min(0),
-  amountVES: z.coerce.number().min(0),
+  bolivarType: z.union([z.literal(""), z.enum(["PUNTO_DE_VENTA", "PAGO_MOVIL"])]),
 });
 
 const cartSaleSchema = z.object({
@@ -57,8 +62,7 @@ const cartSaleSchema = z.object({
   splits: z.array(splitSchema).min(1, "Agrega al menos un método de pago"),
 });
 
-// Tolerancia por redondeo al convertir bolívares a dólares con la tasa del día.
-const AMOUNT_TOLERANCE_USD = 0.02;
+const AMOUNT_TOLERANCE_USD = 0.01;
 
 /**
  * Registra una venta directa hecha por el cajero, con uno o varios
@@ -83,11 +87,11 @@ export async function registerCashierSale(
 
   const splitMethods = formData.getAll("splitMethod").map(String);
   const splitAmountsUSD = formData.getAll("splitAmountUSD").map(String);
-  const splitAmountsVES = formData.getAll("splitAmountVES").map(String);
+  const splitBolivarTypes = formData.getAll("splitBolivarType").map(String);
   const splits = splitMethods.map((method, i) => ({
     method,
     amountUSD: splitAmountsUSD[i] || "0",
-    amountVES: splitAmountsVES[i] || "0",
+    bolivarType: splitBolivarTypes[i] || "",
   }));
 
   const parsed = cartSaleSchema.safeParse({
@@ -154,8 +158,8 @@ export async function registerCashierSale(
 
   const total = [...merged.values()].reduce((s, l) => s + l.unitPrice * l.quantity, 0);
 
-  // Si algún pago es en bolívares, hace falta la tasa vigente para convertir
-  // a dólares lo que escribió el cajero.
+  // Si algún pago es en bolívares, hace falta la tasa vigente para mostrar
+  // y guardar a cuántos bolívares equivale lo que el cajero cobró en dólares.
   const needsRate = rawSplits.some((s) => s.method === "BOLIVARES");
   const effectiveRate = needsRate ? await getEffectiveRate() : null;
   if (needsRate && !effectiveRate) {
@@ -164,18 +168,31 @@ export async function registerCashierSale(
         "No hay ninguna tasa de bolívares disponible. Pide al administrador que coloque una tasa manual en Configuración.",
     };
   }
+  const missingBolivarType = rawSplits.some(
+    (s) => s.method === "BOLIVARES" && s.bolivarType === ""
+  );
+  if (missingBolivarType) {
+    return { error: "Elige si el pago en bolívares fue por punto de venta o pago móvil." };
+  }
 
   const finalSplits = rawSplits.map((s) => {
     if (s.method === "BOLIVARES") {
       const rate = effectiveRate!.rate;
       return {
         method: s.method,
-        amountUSD: Math.round((s.amountVES / rate) * 100) / 100,
-        amountVES: s.amountVES,
+        amountUSD: s.amountUSD,
+        amountVES: Math.round(s.amountUSD * rate * 100) / 100,
         exchangeRate: rate,
+        bolivarType: s.bolivarType as "PUNTO_DE_VENTA" | "PAGO_MOVIL",
       };
     }
-    return { method: s.method, amountUSD: s.amountUSD, amountVES: null, exchangeRate: null };
+    return {
+      method: s.method,
+      amountUSD: s.amountUSD,
+      amountVES: null,
+      exchangeRate: null,
+      bolivarType: null,
+    };
   });
 
   const splitTotal = finalSplits.reduce((s, p) => s + p.amountUSD, 0);
@@ -243,6 +260,7 @@ export async function registerCashierSale(
           amountUSD: split.amountUSD,
           amountVES: split.amountVES,
           exchangeRate: split.exchangeRate,
+          bolivarType: split.bolivarType,
           createdByUserId: session.userId,
         },
       });
@@ -258,11 +276,13 @@ export async function registerCashierSale(
   revalidatePath("/admin/ventas");
 
   const paymentSummary = finalSplits
-    .map((s) =>
-      s.method === "BOLIVARES"
-        ? `${PAYMENT_METHOD_LABEL[s.method]} ${formatVES(s.amountVES!)} (${formatUSD(s.amountUSD)})`
-        : `${PAYMENT_METHOD_LABEL[s.method] ?? s.method} ${formatUSD(s.amountUSD)}`
-    )
+    .map((s) => {
+      if (s.method === "BOLIVARES") {
+        const sub = s.bolivarType ? ` — ${BOLIVAR_TYPE_LABEL[s.bolivarType]}` : "";
+        return `${PAYMENT_METHOD_LABEL[s.method]}${sub} ${formatUSD(s.amountUSD)} (${formatVES(s.amountVES!)})`;
+      }
+      return `${PAYMENT_METHOD_LABEL[s.method] ?? s.method} ${formatUSD(s.amountUSD)}`;
+    })
     .join(" + ");
 
   return {

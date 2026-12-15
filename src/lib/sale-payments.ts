@@ -52,7 +52,19 @@ export async function getPaymentBreakdown<T extends SaleForBreakdown>(
       for (const p of groupPayments) {
         addMethod(p.method, p.amountUSD, p.amountVES ?? 0);
       }
-      labelByGroupId.set(sale.groupId, groupPayments.map((p) => labelFor(p.method)).join(" + "));
+      labelByGroupId.set(
+        sale.groupId,
+        groupPayments
+          .map((p) => {
+            const base = labelFor(p.method);
+            if (p.method === "BOLIVARES" && p.bolivarType) {
+              const sub = p.bolivarType === "PUNTO_DE_VENTA" ? "Punto de venta" : "Pago móvil";
+              return `${base} (${sub})`;
+            }
+            return base;
+          })
+          .join(" + ")
+      );
     } else {
       const method = sale.paymentMethod ?? "EFECTIVO";
       addMethod(method, sale.quantity * sale.unitPrice, 0);

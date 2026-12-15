@@ -3,7 +3,7 @@
 import { useActionState, useRef, useEffect, useState } from "react";
 import { registerCashierSale, transferToAllyByCashier, type FormState } from "./actions";
 import ModelSizeSelect, { type SizedProduct } from "@/components/model-size-select";
-import { formatUSD } from "@/lib/inventory";
+import { formatUSD, formatVES } from "@/lib/inventory";
 import ReceiptModal from "./receipt-modal";
 
 const initialState: FormState = {};
@@ -19,12 +19,13 @@ type CartLine = {
 };
 
 type PaymentMethodCode = "" | "EFECTIVO" | "BOLIVARES" | "USDT" | "BANESCO_PANAMA";
+type BolivarTypeCode = "" | "PUNTO_DE_VENTA" | "PAGO_MOVIL";
 
 type PaymentSplit = {
   key: number;
   method: PaymentMethodCode;
   amountUSD: string;
-  amountVES: string;
+  bolivarType: BolivarTypeCode;
 };
 
 const PAYMENT_METHOD_OPTIONS: { value: PaymentMethodCode; label: string }[] = [
@@ -36,7 +37,7 @@ const PAYMENT_METHOD_OPTIONS: { value: PaymentMethodCode; label: string }[] = [
 
 let splitKeySeq = 0;
 function newSplit(): PaymentSplit {
-  return { key: ++splitKeySeq, method: "", amountUSD: "", amountVES: "" };
+  return { key: ++splitKeySeq, method: "", amountUSD: "", bolivarType: "" };
 }
 
 export default function SaleForm({
@@ -164,13 +165,8 @@ export default function SaleForm({
     setSplits((prev) => (prev.length > 1 ? prev.filter((s) => s.key !== key) : prev));
   }
 
-  /** Monto en dólares que representa un pago (ya convertido, si es en bolívares). */
+  /** Monto en dólares que representa un pago. */
   function splitUSD(split: PaymentSplit, isOnly: boolean): number {
-    if (split.method === "BOLIVARES") {
-      if (!effectiveRate) return 0;
-      const ves = Number(split.amountVES) || 0;
-      return ves / effectiveRate;
-    }
     if (isOnly) return total;
     return Number(split.amountUSD) || 0;
   }
@@ -178,6 +174,7 @@ export default function SaleForm({
   const assignedUSD = splits.reduce((s, sp) => s + splitUSD(sp, splits.length === 1), 0);
   const remainingUSD = total - assignedUSD;
   const amountsMatch = splits.length === 1 || Math.abs(remainingUSD) < 0.01;
+  const missingBolivarType = splits.some((s) => s.method === "BOLIVARES" && !s.bolivarType);
 
   return (
     <>
@@ -414,40 +411,43 @@ export default function SaleForm({
                     ))}
                   </select>
 
-                  {split.method === "BOLIVARES" ? (
+                  {!isOnly && split.method && (
                     <div className="flex items-center gap-1">
-                      <span className="text-xs text-wears-espresso/60">Bs.</span>
+                      <span className="text-xs text-wears-espresso/60">$</span>
                       <input
                         type="number"
                         step="0.01"
                         min={0}
-                        value={split.amountVES}
-                        onChange={(e) => updateSplit(split.key, { amountVES: e.target.value })}
-                        placeholder="Monto exacto en bolívares"
-                        className="w-44 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
+                        value={split.amountUSD}
+                        onChange={(e) => updateSplit(split.key, { amountUSD: e.target.value })}
+                        placeholder="Monto"
+                        className="w-28 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
                       />
-                      {effectiveRate && Number(split.amountVES) > 0 && (
+                    </div>
+                  )}
+
+                  {split.method === "BOLIVARES" && (
+                    <>
+                      {effectiveRate && usdValue > 0 && (
                         <span className="text-xs text-wears-espresso/50">
-                          ≈ {formatUSD(usdValue)} (tasa {effectiveRate.toFixed(2)})
+                          ≈ {formatVES(usdValue * effectiveRate)} (tasa {effectiveRate.toFixed(2)})
                         </span>
                       )}
-                    </div>
-                  ) : (
-                    !isOnly &&
-                    split.method && (
-                      <div className="flex items-center gap-1">
-                        <span className="text-xs text-wears-espresso/60">$</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min={0}
-                          value={split.amountUSD}
-                          onChange={(e) => updateSplit(split.key, { amountUSD: e.target.value })}
-                          placeholder="Monto"
-                          className="w-28 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
-                        />
-                      </div>
-                    )
+                      <select
+                        value={split.bolivarType}
+                        onChange={(e) =>
+                          updateSplit(split.key, { bolivarType: e.target.value as BolivarTypeCode })
+                        }
+                        required
+                        className="rounded-lg border border-wears-tan/30 px-3 py-2 text-sm"
+                      >
+                        <option value="" disabled>
+                          Punto de venta o pago móvil
+                        </option>
+                        <option value="PUNTO_DE_VENTA">Punto de venta</option>
+                        <option value="PAGO_MOVIL">Pago móvil</option>
+                      </select>
+                    </>
                   )}
 
                   {splits.length > 1 && (
@@ -462,21 +462,11 @@ export default function SaleForm({
                   )}
 
                   <input type="hidden" name="splitMethod" value={split.method} />
+                  <input type="hidden" name="splitAmountUSD" value={usdValue} />
                   <input
                     type="hidden"
-                    name="splitAmountUSD"
-                    value={
-                      split.method === "BOLIVARES"
-                        ? 0
-                        : isOnly
-                          ? total
-                          : Number(split.amountUSD) || 0
-                    }
-                  />
-                  <input
-                    type="hidden"
-                    name="splitAmountVES"
-                    value={split.method === "BOLIVARES" ? Number(split.amountVES) || 0 : 0}
+                    name="splitBolivarType"
+                    value={split.method === "BOLIVARES" ? split.bolivarType : ""}
                   />
                 </div>
               );
@@ -502,7 +492,7 @@ export default function SaleForm({
           <div className="flex items-center gap-3">
             <button
               type="submit"
-              disabled={salePending || cart.length === 0 || !amountsMatch}
+              disabled={salePending || cart.length === 0 || !amountsMatch || missingBolivarType}
               className="rounded-full bg-wears-gold px-5 py-2 text-sm font-medium text-wears-black hover:bg-wears-tan disabled:opacity-50"
             >
               {salePending ? "Registrando..." : "Registrar venta"}
