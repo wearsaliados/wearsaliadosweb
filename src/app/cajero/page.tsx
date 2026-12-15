@@ -24,33 +24,35 @@ const MOVEMENT_TYPE_CLASSES: Record<string, string> = {
 export default async function CajeroPage() {
   const session = await requireCashier();
 
-  const [locations, products, movements, directInventory, allies, effectiveRate] = await Promise.all([
-    prisma.location.findMany({
-      where: { type: { in: ["WEB", "STORE"] } },
-      orderBy: { name: "asc" },
-    }),
-    prisma.product.findMany({
-      where: { active: true },
-      include: { collection: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.inventoryMovement.findMany({
-      where: { inventoryItem: { location: { type: { in: ["WEB", "STORE"] } } } },
-      include: { inventoryItem: { include: { product: true, location: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    }),
-    prisma.inventoryItem.findMany({
-      where: { location: { type: { in: ["WEB", "STORE"] } }, quantity: { gt: 0 } },
-      include: { product: true },
-      orderBy: { product: { name: "asc" } },
-    }),
-    prisma.ally.findMany({
-      where: { active: true },
-      orderBy: { businessName: "asc" },
-    }),
-    getEffectiveRate(),
-  ]);
+  const [locations, products, movements, directInventory, allies, effectiveRate, sellers] =
+    await Promise.all([
+      prisma.location.findMany({
+        where: { type: { in: ["WEB", "STORE"] } },
+        orderBy: { name: "asc" },
+      }),
+      prisma.product.findMany({
+        where: { active: true },
+        include: { collection: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.inventoryMovement.findMany({
+        where: { inventoryItem: { location: { type: { in: ["WEB", "STORE"] } } } },
+        include: { inventoryItem: { include: { product: true, location: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      }),
+      prisma.inventoryItem.findMany({
+        where: { location: { type: { in: ["WEB", "STORE"] } }, quantity: { gt: 0 } },
+        include: { product: true },
+        orderBy: { product: { name: "asc" } },
+      }),
+      prisma.ally.findMany({
+        where: { active: true },
+        orderBy: { businessName: "asc" },
+      }),
+      getEffectiveRate(),
+      prisma.seller.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    ]);
 
   const defaultLocation =
     locations.find((l) => l.name.toLowerCase().includes("principal")) ??
@@ -96,6 +98,7 @@ export default async function CajeroPage() {
           products={productOptions}
           allies={allies.map((a) => ({ id: a.id, businessName: a.businessName }))}
           effectiveRate={effectiveRate?.rate ?? null}
+          sellers={sellers.map((s) => ({ id: s.id, name: s.name }))}
         />
       </section>
 

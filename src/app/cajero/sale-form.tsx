@@ -16,6 +16,7 @@ type CartLine = {
   unitPrice: number;
   quantity: number;
   commissionEligible: boolean;
+  sellerId: string;
 };
 
 type PaymentMethodCode = "" | "EFECTIVO" | "BOLIVARES" | "USDT" | "BANESCO_PANAMA";
@@ -46,12 +47,14 @@ export default function SaleForm({
   products,
   allies,
   effectiveRate,
+  sellers,
 }: {
   locations: { id: string; name: string }[];
   defaultLocationId: string;
   products: SizedProduct[];
   allies: { id: string; businessName: string }[];
   effectiveRate: number | null;
+  sellers: { id: string; name: string }[];
 }) {
   const [mode, setMode] = useState<"sale" | "ally">("sale");
   const [splits, setSplits] = useState<PaymentSplit[]>([newSplit()]);
@@ -117,6 +120,7 @@ export default function SaleForm({
           unitPrice,
           quantity: 1,
           commissionEligible: false,
+          sellerId: "",
         },
       ];
     });
@@ -180,6 +184,7 @@ export default function SaleForm({
   const remainingUSD = total - assignedUSD;
   const amountsMatch = Math.abs(remainingUSD) < 0.01;
   const missingBolivarType = splits.some((s) => s.method === "BOLIVARES" && !s.bolivarType);
+  const missingSeller = cart.some((l) => l.commissionEligible && !l.sellerId);
   const showAssignedHint = splits.length > 1 || splits.some((s) => s.method === "BOLIVARES");
 
   return (
@@ -349,12 +354,33 @@ export default function SaleForm({
                         type="checkbox"
                         checked={l.commissionEligible}
                         onChange={(e) =>
-                          updateLine(l.productId, { commissionEligible: e.target.checked })
+                          updateLine(l.productId, {
+                            commissionEligible: e.target.checked,
+                            sellerId: e.target.checked ? l.sellerId : "",
+                          })
                         }
                         className="h-3.5 w-3.5"
                       />
                       Comisión
                     </label>
+
+                    {l.commissionEligible && (
+                      <select
+                        value={l.sellerId}
+                        onChange={(e) => updateLine(l.productId, { sellerId: e.target.value })}
+                        required
+                        className="rounded-lg border border-wears-tan/30 px-2 py-1 text-xs"
+                      >
+                        <option value="" disabled>
+                          Vendedor
+                        </option>
+                        {sellers.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
 
                     <p className="w-20 text-right text-sm font-semibold text-wears-black">
                       {formatUSD(l.unitPrice * l.quantity)}
@@ -377,6 +403,7 @@ export default function SaleForm({
                       name="commissionEligible"
                       value={l.commissionEligible ? "true" : "false"}
                     />
+                    <input type="hidden" name="sellerId" value={l.sellerId} />
                   </div>
                 ))}
               </div>
@@ -503,7 +530,13 @@ export default function SaleForm({
           <div className="flex items-center gap-3">
             <button
               type="submit"
-              disabled={salePending || cart.length === 0 || !amountsMatch || missingBolivarType}
+              disabled={
+                salePending ||
+                cart.length === 0 ||
+                !amountsMatch ||
+                missingBolivarType ||
+                missingSeller
+              }
               className="rounded-full bg-wears-gold px-5 py-2 text-sm font-medium text-wears-black hover:bg-wears-tan disabled:opacity-50"
             >
               {salePending ? "Registrando..." : "Registrar venta"}

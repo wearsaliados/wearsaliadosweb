@@ -48,6 +48,7 @@ const cartLineSchema = z.object({
   quantity: z.coerce.number().int().positive(),
   unitPrice: z.coerce.number().min(0),
   commissionEligible: z.enum(["true", "false"]).transform((v) => v === "true"),
+  sellerId: z.string(),
 });
 
 const splitSchema = z.object({
@@ -63,6 +64,7 @@ const cartSaleSchema = z.object({
 });
 
 const AMOUNT_TOLERANCE_USD = 0.01;
+const SELLER_COMMISSION_PER_UNIT = 1;
 
 /**
  * Registra una venta directa hecha por el cajero, con uno o varios
@@ -78,11 +80,13 @@ export async function registerCashierSale(
   const quantities = formData.getAll("quantity").map(String);
   const unitPrices = formData.getAll("unitPrice").map(String);
   const commissionFlags = formData.getAll("commissionEligible").map(String);
+  const sellerIds = formData.getAll("sellerId").map(String);
   const lines = productIds.map((productId, i) => ({
     productId,
     quantity: quantities[i],
     unitPrice: unitPrices[i],
     commissionEligible: commissionFlags[i],
+    sellerId: sellerIds[i] || "",
   }));
 
   const splitMethods = formData.getAll("splitMethod").map(String);
@@ -119,27 +123,30 @@ export async function registerCashierSale(
     stockLocation = store;
   }
 
-  const [items, cashier] = await Promise.all([
+  const [items, cashier, activeSellers] = await Promise.all([
     prisma.inventoryItem.findMany({
       where: { locationId: stockLocation.id, productId: { in: cartLines.map((l) => l.productId) } },
       include: { product: true },
     }),
     prisma.cashier.findUnique({ where: { id: session.cashierId } }),
+    prisma.seller.findMany({ where: { active: true } }),
   ]);
   if (!cashier) return { error: "Cajero no encontrado" };
+  const validSellerIds = new Set(activeSellers.map((s) => s.id));
 
   const itemByProduct = new Map(items.map((i) => [i.productId, i]));
 
   // Junta líneas del mismo producto (por si se agregó dos veces) antes de validar stock.
   const merged = new Map<
     string,
-    { quantity: number; unitPrice: number; commissionEligible: boolean }
+    { quantity: number; unitPrice: number; commissionEligible: boolean; sellerId: string }
   >();
   for (const line of cartLines) {
     const current = merged.get(line.productId);
     if (current) {
       current.quantity += line.quantity;
       current.commissionEligible = current.commissionEligible || line.commissionEligible;
+      current.sellerId = current.sellerId || line.sellerId;
     } else {
       merged.set(line.productId, { ...line });
     }
@@ -152,6 +159,11 @@ export async function registerCashierSale(
         error: `Solo hay ${item?.quantity ?? 0} unidades disponibles de ${
           item?.product.name ?? "ese producto"
         } en ${stockLocation.name}`,
+      };
+    }
+    if (line.commissionEligible && !validSellerIds.has(line.sellerId)) {
+      return {
+        error: `Elige el vendedor que hizo la venta de ${item.product.name}`,
       };
     }
   }
@@ -212,6 +224,7 @@ export async function registerCashierSale(
     for (const [productId, line] of merged) {
       const item = itemByProduct.get(productId)!;
       const commissionAmount = line.commissionEligible ? cashier.commissionPerSale : 0;
+      const sellerCommission = line.commissionEligible ? line.quantity * SELLER_COMMISSION_PER_UNIT : 0;
 
       await tx.inventoryItem.update({
         where: { id: item.id },
@@ -229,6 +242,8 @@ export async function registerCashierSale(
           groupId,
           commissionEligible: line.commissionEligible,
           commissionAmount,
+          sellerId: line.commissionEligible ? line.sellerId : null,
+          sellerCommission,
           createdByUserId: session.userId,
         },
       });
@@ -274,6 +289,7 @@ export async function registerCashierSale(
   revalidatePath("/admin/movimientos");
   revalidatePath("/admin/inventario");
   revalidatePath("/admin/ventas");
+  revalidatePath("/admin/vendedores");
 
   const paymentSummary = finalSplits
     .map((s) => {

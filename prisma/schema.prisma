@@ -121,6 +121,30 @@ model CashClosing {
   sales Sale[]
 }
 
+/// Vendedor de piso que atiende al cliente, distinto del cajero que
+/// registra la venta en el sistema. Gana una comisión fija por producto
+/// vendido (no inicia sesión, es solo para llevar el control).
+model Seller {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  sales              Sale[]
+  commissionPayments SellerCommissionPayment[]
+}
+
+model SellerCommissionPayment {
+  id       String   @id @default(cuid())
+  sellerId String
+  seller   Seller   @relation(fields: [sellerId], references: [id])
+  month    String
+  amount   Float
+  paidAt   DateTime @default(now())
+
+  @@unique([sellerId, month])
+}
+
 model CommissionPayment {
   id            String   @id @default(cuid())
   cashierUserId String
@@ -243,6 +267,9 @@ model Sale {
   paymentMethod      PaymentMethod?
   commissionEligible Boolean            @default(false)
   commissionAmount   Float              @default(0)
+  sellerId           String?
+  seller             Seller?            @relation(fields: [sellerId], references: [id])
+  sellerCommission   Float              @default(0)
   createdByUserId    String?
   createdBy          User?              @relation(fields: [createdByUserId], references: [id])
   cashClosingId      String?
