@@ -11,6 +11,11 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
   BANESCO_PANAMA: "Banesco Panamá",
 };
 
+const BOLIVAR_TYPE_LABEL: Record<string, string> = {
+  PUNTO_DE_VENTA: "Punto de venta",
+  PAGO_MOVIL: "Pago móvil",
+};
+
 export default async function CajeroCajaPage() {
   const session = await requireCashier();
 
@@ -84,6 +89,16 @@ export default async function CajeroCajaPage() {
                   <p className="text-xs text-wears-espresso/50">
                     {v.count} pago{v.count === 1 ? "" : "s"}
                   </p>
+                  {v.byBolivarType && (
+                    <div className="mt-1 flex flex-col gap-0.5 border-t border-wears-tan/20 pt-1">
+                      {Object.entries(v.byBolivarType).map(([type, sv]) => (
+                        <p key={type} className="text-[11px] text-wears-espresso/60">
+                          {BOLIVAR_TYPE_LABEL[type] ?? type}: {formatUSD(sv.total)} —{" "}
+                          {formatVES(sv.totalVES)} ({sv.count})
+                        </p>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

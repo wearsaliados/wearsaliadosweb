@@ -165,16 +165,22 @@ export default function SaleForm({
     setSplits((prev) => (prev.length > 1 ? prev.filter((s) => s.key !== key) : prev));
   }
 
-  /** Monto en dólares que representa un pago. */
+  /**
+   * Monto en dólares que representa un pago. Cuando es el único método y
+   * no es bolívares, se asume el total del carrito (no hace falta
+   * escribirlo). En bolívares siempre hay que escribir el monto en
+   * dólares, aunque sea el único pago, para calcular su equivalente.
+   */
   function splitUSD(split: PaymentSplit, isOnly: boolean): number {
-    if (isOnly) return total;
+    if (isOnly && split.method !== "BOLIVARES") return total;
     return Number(split.amountUSD) || 0;
   }
 
   const assignedUSD = splits.reduce((s, sp) => s + splitUSD(sp, splits.length === 1), 0);
   const remainingUSD = total - assignedUSD;
-  const amountsMatch = splits.length === 1 || Math.abs(remainingUSD) < 0.01;
+  const amountsMatch = Math.abs(remainingUSD) < 0.01;
   const missingBolivarType = splits.some((s) => s.method === "BOLIVARES" && !s.bolivarType);
+  const showAssignedHint = splits.length > 1 || splits.some((s) => s.method === "BOLIVARES");
 
   return (
     <>
@@ -390,9 +396,14 @@ export default function SaleForm({
                 <div key={split.key} className="flex flex-wrap items-center gap-2">
                   <select
                     value={split.method}
-                    onChange={(e) =>
-                      updateSplit(split.key, { method: e.target.value as PaymentMethodCode })
-                    }
+                    onChange={(e) => {
+                      const method = e.target.value as PaymentMethodCode;
+                      const prefillUSD =
+                        method === "BOLIVARES" && isOnly && !split.amountUSD
+                          ? String(total)
+                          : split.amountUSD;
+                      updateSplit(split.key, { method, amountUSD: prefillUSD });
+                    }}
                     required
                     className="rounded-lg border border-wears-tan/30 px-3 py-2 text-sm"
                   >
@@ -411,7 +422,7 @@ export default function SaleForm({
                     ))}
                   </select>
 
-                  {!isOnly && split.method && (
+                  {(!isOnly || split.method === "BOLIVARES") && split.method && (
                     <div className="flex items-center gap-1">
                       <span className="text-xs text-wears-espresso/60">$</span>
                       <input
@@ -480,7 +491,7 @@ export default function SaleForm({
               + Agregar otro método de pago
             </button>
 
-            {splits.length > 1 && (
+            {showAssignedHint && (
               <p className={`text-xs ${amountsMatch ? "text-emerald-600" : "text-amber-600"}`}>
                 Asignado: {formatUSD(assignedUSD)} de {formatUSD(total)}
                 {!amountsMatch &&

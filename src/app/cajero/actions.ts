@@ -606,9 +606,14 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     return created;
   });
 
-  const methodLines = Object.entries(totalByMethod).map(([method, v]) => {
+  const methodLines = Object.entries(totalByMethod).flatMap(([method, v]) => {
     const vesPart = v.totalVES > 0 ? ` — ${formatVES(v.totalVES)}` : "";
-    return `- ${PAYMENT_METHOD_LABEL[method] ?? method}: ${formatUSD(v.total)}${vesPart} (${v.count} pago${v.count === 1 ? "" : "s"})`;
+    const mainLine = `- ${PAYMENT_METHOD_LABEL[method] ?? method}: ${formatUSD(v.total)}${vesPart} (${v.count} pago${v.count === 1 ? "" : "s"})`;
+    const subLines = Object.entries(v.byBolivarType ?? {}).map(
+      ([type, sv]) =>
+        `    · ${BOLIVAR_TYPE_LABEL[type] ?? type}: ${formatUSD(sv.total)} — ${formatVES(sv.totalVES)} (${sv.count} pago${sv.count === 1 ? "" : "s"})`
+    );
+    return [mainLine, ...subLines];
   });
   const detailLines = pendingSales.map((s, i) => {
     const label = s.groupId ? labelByGroupId.get(s.groupId) : undefined;
