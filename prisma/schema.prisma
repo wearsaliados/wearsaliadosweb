@@ -212,6 +212,9 @@ model Product {
   manufacturingCost Float       @default(0)
   minStock          Int         @default(2)
   active            Boolean     @default(true)
+  /// Servicio adicional sin inventario (ej. grabado láser): se vende en
+  /// las cajas pero nunca descuenta ni requiere stock.
+  isService         Boolean     @default(false)
   collectionId      String?
   collection        Collection? @relation(fields: [collectionId], references: [id])
   createdAt         DateTime    @default(now())

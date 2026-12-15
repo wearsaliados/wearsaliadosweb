@@ -123,18 +123,20 @@ export async function registerCashierSale(
     stockLocation = store;
   }
 
-  const [items, cashier, activeSellers] = await Promise.all([
+  const [items, cashier, activeSellers, cartProducts] = await Promise.all([
     prisma.inventoryItem.findMany({
       where: { locationId: stockLocation.id, productId: { in: cartLines.map((l) => l.productId) } },
       include: { product: true },
     }),
     prisma.cashier.findUnique({ where: { id: session.cashierId } }),
     prisma.seller.findMany({ where: { active: true } }),
+    prisma.product.findMany({ where: { id: { in: cartLines.map((l) => l.productId) } } }),
   ]);
   if (!cashier) return { error: "Cajero no encontrado" };
   const validSellerIds = new Set(activeSellers.map((s) => s.id));
 
   const itemByProduct = new Map(items.map((i) => [i.productId, i]));
+  const productById = new Map(cartProducts.map((p) => [p.id, p]));
 
   // Junta líneas del mismo producto (por si se agregó dos veces) antes de validar stock.
   const merged = new Map<
@@ -153,17 +155,22 @@ export async function registerCashierSale(
   }
 
   for (const [productId, line] of merged) {
-    const item = itemByProduct.get(productId);
-    if (!item || item.quantity < line.quantity) {
-      return {
-        error: `Solo hay ${item?.quantity ?? 0} unidades disponibles de ${
-          item?.product.name ?? "ese producto"
-        } en ${stockLocation.name}`,
-      };
+    const product = productById.get(productId);
+    if (!product) {
+      return { error: "Producto no encontrado" };
+    }
+    // Los servicios (ej. grabado láser) no tienen inventario que validar.
+    if (!product.isService) {
+      const item = itemByProduct.get(productId);
+      if (!item || item.quantity < line.quantity) {
+        return {
+          error: `Solo hay ${item?.quantity ?? 0} unidades disponibles de ${product.name} en ${stockLocation.name}`,
+        };
+      }
     }
     if (line.commissionEligible && !validSellerIds.has(line.sellerId)) {
       return {
-        error: `Elige el vendedor que hizo la venta de ${item.product.name}`,
+        error: `Elige el vendedor que hizo la venta de ${product.name}`,
       };
     }
   }
@@ -222,14 +229,17 @@ export async function registerCashierSale(
 
   await prisma.$transaction(async (tx) => {
     for (const [productId, line] of merged) {
-      const item = itemByProduct.get(productId)!;
+      const product = productById.get(productId)!;
+      const item = itemByProduct.get(productId);
       const commissionAmount = line.commissionEligible ? cashier.commissionPerSale : 0;
       const sellerCommission = line.commissionEligible ? line.quantity * SELLER_COMMISSION_PER_UNIT : 0;
 
-      await tx.inventoryItem.update({
-        where: { id: item.id },
-        data: { quantity: { decrement: line.quantity } },
-      });
+      if (!product.isService && item) {
+        await tx.inventoryItem.update({
+          where: { id: item.id },
+          data: { quantity: { decrement: line.quantity } },
+        });
+      }
       const sale = await tx.sale.create({
         data: {
           allyId: null,
@@ -237,7 +247,7 @@ export async function registerCashierSale(
           productId,
           quantity: line.quantity,
           unitPrice: line.unitPrice,
-          unitCost: item.unitCost,
+          unitCost: item?.unitCost ?? product.cost,
           paymentMethod: singleMethod,
           groupId,
           commissionEligible: line.commissionEligible,
@@ -247,21 +257,23 @@ export async function registerCashierSale(
           createdByUserId: session.userId,
         },
       });
-      await tx.inventoryMovement.create({
-        data: {
-          inventoryItemId: item.id,
-          type: "SALE",
-          quantityDelta: -line.quantity,
-          note: "Venta directa",
-          saleId: sale.id,
-          createdByUserId: session.userId,
-        },
-      });
+      if (!product.isService && item) {
+        await tx.inventoryMovement.create({
+          data: {
+            inventoryItemId: item.id,
+            type: "SALE",
+            quantityDelta: -line.quantity,
+            note: "Venta directa",
+            saleId: sale.id,
+            createdByUserId: session.userId,
+          },
+        });
+      }
 
       receiptLines.push({
-        productName: item.product.name,
-        size: item.product.size,
-        description: item.product.description,
+        productName: product.name,
+        size: product.size,
+        description: product.description,
         unitPrice: line.unitPrice,
         quantity: line.quantity,
       });

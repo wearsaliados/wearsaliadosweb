@@ -35,7 +35,7 @@ export default async function MovimientosPage() {
         orderBy: { name: "asc" },
       }),
       prisma.product.findMany({
-        where: { active: true },
+        where: { active: true, isService: false },
         include: { collection: true },
         orderBy: { name: "asc" },
       }),
