@@ -27,6 +27,13 @@ export function formatUSD(value: number) {
   }).format(value);
 }
 
+export function formatVES(value: number) {
+  return `Bs. ${new Intl.NumberFormat("es-VE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)}`;
+}
+
 const VENEZUELA_TZ = "America/Caracas";
 
 export function formatDateTime(date: Date) {

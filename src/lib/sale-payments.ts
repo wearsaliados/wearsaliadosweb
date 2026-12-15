@@ -1,0 +1,63 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+
+export type MethodTotals = Record<string, { total: number; count: number; totalVES: number }>;
+
+type SaleForBreakdown = {
+  groupId: string | null;
+  paymentMethod: string | null;
+  quantity: number;
+  unitPrice: number;
+};
+
+/**
+ * Junta los pagos (posiblemente varios métodos por venta) de un conjunto de
+ * ventas, agrupando por "groupId" (un mismo cobro con uno o varios
+ * productos). Las ventas sin pagos registrados (anteriores a esta función)
+ * se tratan como un solo pago completo con su "paymentMethod" de siempre.
+ */
+export async function getPaymentBreakdown<T extends SaleForBreakdown>(
+  sales: T[],
+  labelFor: (method: string) => string
+): Promise<{ totalByMethod: MethodTotals; labelByGroupId: Map<string, string> }> {
+  const groupIds = [...new Set(sales.map((s) => s.groupId).filter((g): g is string => !!g))];
+  const payments = groupIds.length
+    ? await prisma.salePayment.findMany({ where: { saleGroupId: { in: groupIds } } })
+    : [];
+
+  const paymentsByGroup = new Map<string, typeof payments>();
+  for (const p of payments) {
+    const list = paymentsByGroup.get(p.saleGroupId) ?? [];
+    list.push(p);
+    paymentsByGroup.set(p.saleGroupId, list);
+  }
+
+  const totalByMethod: MethodTotals = {};
+  const labelByGroupId = new Map<string, string>();
+  const handledGroups = new Set<string>();
+
+  function addMethod(method: string, amountUSD: number, amountVES: number) {
+    const current = totalByMethod[method] ?? { total: 0, count: 0, totalVES: 0 };
+    current.total += amountUSD;
+    current.count += 1;
+    current.totalVES += amountVES;
+    totalByMethod[method] = current;
+  }
+
+  for (const sale of sales) {
+    const groupPayments = sale.groupId ? paymentsByGroup.get(sale.groupId) : undefined;
+    if (sale.groupId && groupPayments) {
+      if (handledGroups.has(sale.groupId)) continue;
+      handledGroups.add(sale.groupId);
+      for (const p of groupPayments) {
+        addMethod(p.method, p.amountUSD, p.amountVES ?? 0);
+      }
+      labelByGroupId.set(sale.groupId, groupPayments.map((p) => labelFor(p.method)).join(" + "));
+    } else {
+      const method = sale.paymentMethod ?? "EFECTIVO";
+      addMethod(method, sale.quantity * sale.unitPrice, 0);
+    }
+  }
+
+  return { totalByMethod, labelByGroupId };
+}

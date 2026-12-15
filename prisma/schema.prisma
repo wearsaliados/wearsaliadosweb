@@ -89,6 +89,7 @@ model User {
   createdSales       Sale[]
   cashClosings       CashClosing[]
   commissionPayments CommissionPayment[]
+  salePayments       SalePayment[]
 }
 
 model Cashier {
@@ -244,7 +245,38 @@ model Sale {
   saleDate           DateTime           @default(now())
   note               String?
   createdAt          DateTime           @default(now())
+  groupId            String?
   movement           InventoryMovement?
+
+  @@index([groupId])
+}
+
+/// Un pago de una venta (o de un grupo de ventas de un mismo cobro, cuando
+/// el cliente paga con más de un método). "amountVES" y "exchangeRate" solo
+/// se usan cuando method = BOLIVARES.
+model SalePayment {
+  id              String        @id @default(cuid())
+  saleGroupId     String
+  method          PaymentMethod
+  amountUSD       Float
+  amountVES       Float?
+  exchangeRate    Float?
+  createdByUserId String?
+  createdBy       User?         @relation(fields: [createdByUserId], references: [id])
+  createdAt       DateTime      @default(now())
+
+  @@index([saleGroupId])
+}
+
+/// Fila única (id fijo "singleton") con la tasa del bolívar frente al dólar
+/// que usan las cajas para convertir pagos en bolívares. Si "manualRate" está
+/// definido, tiene prioridad sobre la tasa BCV obtenida automáticamente.
+model ExchangeRate {
+  id           String    @id
+  manualRate   Float?
+  bcvRate      Float?
+  bcvFetchedAt DateTime?
+  updatedAt    DateTime  @updatedAt
 }
 
 model LedgerEntry {

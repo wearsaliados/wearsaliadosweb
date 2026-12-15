@@ -18,18 +18,42 @@ type CartLine = {
   commissionEligible: boolean;
 };
 
+type PaymentMethodCode = "" | "EFECTIVO" | "BOLIVARES" | "USDT" | "BANESCO_PANAMA";
+
+type PaymentSplit = {
+  key: number;
+  method: PaymentMethodCode;
+  amountUSD: string;
+  amountVES: string;
+};
+
+const PAYMENT_METHOD_OPTIONS: { value: PaymentMethodCode; label: string }[] = [
+  { value: "EFECTIVO", label: "Efectivo" },
+  { value: "BOLIVARES", label: "Bolívares" },
+  { value: "USDT", label: "USDT" },
+  { value: "BANESCO_PANAMA", label: "Banesco Panamá" },
+];
+
+let splitKeySeq = 0;
+function newSplit(): PaymentSplit {
+  return { key: ++splitKeySeq, method: "", amountUSD: "", amountVES: "" };
+}
+
 export default function SaleForm({
   locations,
   defaultLocationId,
   products,
   allies,
+  effectiveRate,
 }: {
   locations: { id: string; name: string }[];
   defaultLocationId: string;
   products: SizedProduct[];
   allies: { id: string; businessName: string }[];
+  effectiveRate: number | null;
 }) {
   const [mode, setMode] = useState<"sale" | "ally">("sale");
+  const [splits, setSplits] = useState<PaymentSplit[]>([newSplit()]);
 
   const [saleState, saleAction, salePending] = useActionState(registerCashierSale, initialState);
   const [allyState, allyAction, allyPending] = useActionState(
@@ -58,6 +82,7 @@ export default function SaleForm({
       setCart([]);
       setStaged(undefined);
       setStagedPrice("");
+      setSplits([newSplit()]);
       setPickerVersion((v) => v + 1);
       setReceipt(saleState.receipt);
     }
@@ -126,6 +151,33 @@ export default function SaleForm({
   }
 
   const total = cart.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
+
+  function updateSplit(key: number, patch: Partial<PaymentSplit>) {
+    setSplits((prev) => prev.map((s) => (s.key === key ? { ...s, ...patch } : s)));
+  }
+
+  function addSplit() {
+    setSplits((prev) => [...prev, newSplit()]);
+  }
+
+  function removeSplit(key: number) {
+    setSplits((prev) => (prev.length > 1 ? prev.filter((s) => s.key !== key) : prev));
+  }
+
+  /** Monto en dólares que representa un pago (ya convertido, si es en bolívares). */
+  function splitUSD(split: PaymentSplit, isOnly: boolean): number {
+    if (split.method === "BOLIVARES") {
+      if (!effectiveRate) return 0;
+      const ves = Number(split.amountVES) || 0;
+      return ves / effectiveRate;
+    }
+    if (isOnly) return total;
+    return Number(split.amountUSD) || 0;
+  }
+
+  const assignedUSD = splits.reduce((s, sp) => s + splitUSD(sp, splits.length === 1), 0);
+  const remainingUSD = total - assignedUSD;
+  const amountsMatch = splits.length === 1 || Math.abs(remainingUSD) < 0.01;
 
   return (
     <>
@@ -332,27 +384,125 @@ export default function SaleForm({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <select
-              name="paymentMethod"
-              required
-              defaultValue=""
-              className="rounded-lg border border-wears-tan/30 px-3 py-2 text-sm"
+          <div className="flex flex-col gap-3 rounded-lg border border-wears-tan/30 p-3">
+            <p className="text-sm font-medium text-wears-black">Forma de pago</p>
+            {splits.map((split) => {
+              const isOnly = splits.length === 1;
+              const usdValue = splitUSD(split, isOnly);
+              return (
+                <div key={split.key} className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={split.method}
+                    onChange={(e) =>
+                      updateSplit(split.key, { method: e.target.value as PaymentMethodCode })
+                    }
+                    required
+                    className="rounded-lg border border-wears-tan/30 px-3 py-2 text-sm"
+                  >
+                    <option value="" disabled>
+                      Tipo de pago
+                    </option>
+                    {PAYMENT_METHOD_OPTIONS.map((o) => (
+                      <option
+                        key={o.value}
+                        value={o.value}
+                        disabled={o.value === "BOLIVARES" && !effectiveRate}
+                      >
+                        {o.label}
+                        {o.value === "BOLIVARES" && !effectiveRate ? " (tasa no disponible)" : ""}
+                      </option>
+                    ))}
+                  </select>
+
+                  {split.method === "BOLIVARES" ? (
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs text-wears-espresso/60">Bs.</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        value={split.amountVES}
+                        onChange={(e) => updateSplit(split.key, { amountVES: e.target.value })}
+                        placeholder="Monto exacto en bolívares"
+                        className="w-44 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
+                      />
+                      {effectiveRate && Number(split.amountVES) > 0 && (
+                        <span className="text-xs text-wears-espresso/50">
+                          ≈ {formatUSD(usdValue)} (tasa {effectiveRate.toFixed(2)})
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    !isOnly &&
+                    split.method && (
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-wears-espresso/60">$</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={split.amountUSD}
+                          onChange={(e) => updateSplit(split.key, { amountUSD: e.target.value })}
+                          placeholder="Monto"
+                          className="w-28 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
+                        />
+                      </div>
+                    )
+                  )}
+
+                  {splits.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeSplit(split.key)}
+                      aria-label="Quitar método de pago"
+                      className="text-red-500 hover:text-red-700"
+                    >
+                      ✕
+                    </button>
+                  )}
+
+                  <input type="hidden" name="splitMethod" value={split.method} />
+                  <input
+                    type="hidden"
+                    name="splitAmountUSD"
+                    value={
+                      split.method === "BOLIVARES"
+                        ? 0
+                        : isOnly
+                          ? total
+                          : Number(split.amountUSD) || 0
+                    }
+                  />
+                  <input
+                    type="hidden"
+                    name="splitAmountVES"
+                    value={split.method === "BOLIVARES" ? Number(split.amountVES) || 0 : 0}
+                  />
+                </div>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={addSplit}
+              className="w-fit text-xs font-medium text-wears-gold hover:underline"
             >
-              <option value="" disabled>
-                Tipo de pago
-              </option>
-              <option value="EFECTIVO">Efectivo</option>
-              <option value="BOLIVARES">Bolívares</option>
-              <option value="USDT">USDT</option>
-              <option value="BANESCO_PANAMA">Banesco Panamá</option>
-            </select>
+              + Agregar otro método de pago
+            </button>
+
+            {splits.length > 1 && (
+              <p className={`text-xs ${amountsMatch ? "text-emerald-600" : "text-amber-600"}`}>
+                Asignado: {formatUSD(assignedUSD)} de {formatUSD(total)}
+                {!amountsMatch &&
+                  ` — faltan ${formatUSD(remainingUSD)} por asignar`}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-3">
             <button
               type="submit"
-              disabled={salePending || cart.length === 0}
+              disabled={salePending || cart.length === 0 || !amountsMatch}
               className="rounded-full bg-wears-gold px-5 py-2 text-sm font-medium text-wears-black hover:bg-wears-tan disabled:opacity-50"
             >
               {salePending ? "Registrando..." : "Registrar venta"}

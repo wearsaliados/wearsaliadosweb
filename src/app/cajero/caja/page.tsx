@@ -1,6 +1,7 @@
 import { requireCashier } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatUSD, formatDateTime, venezuelaMonthKey, formatMonthKey } from "@/lib/inventory";
+import { formatUSD, formatVES, formatDateTime, venezuelaMonthKey, formatMonthKey } from "@/lib/inventory";
+import { getPaymentBreakdown } from "@/lib/sale-payments";
 import CloseRegisterButton from "./close-register-button";
 
 const PAYMENT_METHOD_LABEL: Record<string, string> = {
@@ -32,14 +33,10 @@ export default async function CajeroCajaPage() {
   ]);
 
   const totalUSD = pendingSales.reduce((s, sale) => s + sale.quantity * sale.unitPrice, 0);
-  const totalByMethod = new Map<string, { total: number; count: number }>();
-  for (const sale of pendingSales) {
-    const key = sale.paymentMethod ?? "EFECTIVO";
-    const current = totalByMethod.get(key) ?? { total: 0, count: 0 };
-    current.total += sale.quantity * sale.unitPrice;
-    current.count += 1;
-    totalByMethod.set(key, current);
-  }
+  const { totalByMethod, labelByGroupId } = await getPaymentBreakdown(
+    pendingSales,
+    (method) => PAYMENT_METHOD_LABEL[method] ?? method
+  );
 
   const paidByMonth = new Map(payments.map((p) => [p.month, p.amount]));
   const accruedByMonth = new Map<string, number>();
@@ -75,14 +72,17 @@ export default async function CajeroCajaPage() {
                 <p className="text-xs text-wears-espresso/60">Total</p>
                 <p className="text-lg font-semibold text-emerald-600">{formatUSD(totalUSD)}</p>
               </div>
-              {[...totalByMethod.entries()].map(([method, v]) => (
+              {Object.entries(totalByMethod).map(([method, v]) => (
                 <div key={method} className="rounded-lg border border-wears-tan/30 p-3">
                   <p className="text-xs text-wears-espresso/60">
                     {PAYMENT_METHOD_LABEL[method] ?? method}
                   </p>
                   <p className="text-lg font-semibold text-wears-black">{formatUSD(v.total)}</p>
+                  {v.totalVES > 0 && (
+                    <p className="text-xs text-wears-espresso/60">{formatVES(v.totalVES)}</p>
+                  )}
                   <p className="text-xs text-wears-espresso/50">
-                    {v.count} venta{v.count === 1 ? "" : "s"}
+                    {v.count} pago{v.count === 1 ? "" : "s"}
                   </p>
                 </div>
               ))}
@@ -106,7 +106,8 @@ export default async function CajeroCajaPage() {
                         {formatUSD(s.quantity * s.unitPrice)}
                       </td>
                       <td className="py-2 pr-4 text-wears-espresso/70">
-                        {PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"]}
+                        {(s.groupId && labelByGroupId.get(s.groupId)) ??
+                          PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"]}
                       </td>
                     </tr>
                   ))}

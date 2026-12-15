@@ -1,11 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { randomUUID } from "crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireCashier } from "@/lib/auth";
-import { formatUSD, formatDate, formatDateTime } from "@/lib/inventory";
+import { formatUSD, formatVES, formatDate, formatDateTime } from "@/lib/inventory";
 import { notifyAdmin, sendCustomerEmail } from "@/lib/notifications";
+import { getEffectiveRate } from "@/lib/exchange-rate";
+import { getPaymentBreakdown } from "@/lib/sale-payments";
 import { buildReceiptHtml, tallaLabel } from "./receipt-html";
 import { WEARS_LOGO_ICON_BASE64 } from "./logo-data";
 
@@ -42,11 +45,20 @@ const cartLineSchema = z.object({
   commissionEligible: z.enum(["true", "false"]).transform((v) => v === "true"),
 });
 
+const splitSchema = z.object({
+  method: z.enum(["EFECTIVO", "BOLIVARES", "USDT", "BANESCO_PANAMA"]),
+  amountUSD: z.coerce.number().min(0),
+  amountVES: z.coerce.number().min(0),
+});
+
 const cartSaleSchema = z.object({
   locationId: z.string().min(1),
-  paymentMethod: z.enum(["EFECTIVO", "BOLIVARES", "USDT", "BANESCO_PANAMA"]),
   lines: z.array(cartLineSchema).min(1, "Agrega al menos un producto"),
+  splits: z.array(splitSchema).min(1, "Agrega al menos un método de pago"),
 });
+
+// Tolerancia por redondeo al convertir bolívares a dólares con la tasa del día.
+const AMOUNT_TOLERANCE_USD = 0.02;
 
 /**
  * Registra una venta directa hecha por el cajero, con uno o varios
@@ -69,15 +81,24 @@ export async function registerCashierSale(
     commissionEligible: commissionFlags[i],
   }));
 
+  const splitMethods = formData.getAll("splitMethod").map(String);
+  const splitAmountsUSD = formData.getAll("splitAmountUSD").map(String);
+  const splitAmountsVES = formData.getAll("splitAmountVES").map(String);
+  const splits = splitMethods.map((method, i) => ({
+    method,
+    amountUSD: splitAmountsUSD[i] || "0",
+    amountVES: splitAmountsVES[i] || "0",
+  }));
+
   const parsed = cartSaleSchema.safeParse({
     locationId: formData.get("locationId"),
-    paymentMethod: formData.get("paymentMethod"),
     lines,
+    splits,
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
-  const { locationId, paymentMethod, lines: cartLines } = parsed.data;
+  const { locationId, lines: cartLines, splits: rawSplits } = parsed.data;
 
   const location = await prisma.location.findUnique({ where: { id: locationId } });
   if (!location || (location.type !== "WEB" && location.type !== "STORE")) {
@@ -131,8 +152,44 @@ export async function registerCashierSale(
     }
   }
 
+  const total = [...merged.values()].reduce((s, l) => s + l.unitPrice * l.quantity, 0);
+
+  // Si algún pago es en bolívares, hace falta la tasa vigente para convertir
+  // a dólares lo que escribió el cajero.
+  const needsRate = rawSplits.some((s) => s.method === "BOLIVARES");
+  const effectiveRate = needsRate ? await getEffectiveRate() : null;
+  if (needsRate && !effectiveRate) {
+    return {
+      error:
+        "No hay ninguna tasa de bolívares disponible. Pide al administrador que coloque una tasa manual en Configuración.",
+    };
+  }
+
+  const finalSplits = rawSplits.map((s) => {
+    if (s.method === "BOLIVARES") {
+      const rate = effectiveRate!.rate;
+      return {
+        method: s.method,
+        amountUSD: Math.round((s.amountVES / rate) * 100) / 100,
+        amountVES: s.amountVES,
+        exchangeRate: rate,
+      };
+    }
+    return { method: s.method, amountUSD: s.amountUSD, amountVES: null, exchangeRate: null };
+  });
+
+  const splitTotal = finalSplits.reduce((s, p) => s + p.amountUSD, 0);
+  if (Math.abs(splitTotal - total) > AMOUNT_TOLERANCE_USD) {
+    return {
+      error: `La suma de los pagos (${formatUSD(splitTotal)}) no coincide con el total de la venta (${formatUSD(
+        total
+      )}).`,
+    };
+  }
+
+  const groupId = randomUUID();
+  const singleMethod = finalSplits.length === 1 ? finalSplits[0].method : null;
   const receiptLines: ReceiptLine[] = [];
-  let total = 0;
 
   await prisma.$transaction(async (tx) => {
     for (const [productId, line] of merged) {
@@ -151,7 +208,8 @@ export async function registerCashierSale(
           quantity: line.quantity,
           unitPrice: line.unitPrice,
           unitCost: item.unitCost,
-          paymentMethod,
+          paymentMethod: singleMethod,
+          groupId,
           commissionEligible: line.commissionEligible,
           commissionAmount,
           createdByUserId: session.userId,
@@ -175,7 +233,19 @@ export async function registerCashierSale(
         unitPrice: line.unitPrice,
         quantity: line.quantity,
       });
-      total += line.unitPrice * line.quantity;
+    }
+
+    for (const split of finalSplits) {
+      await tx.salePayment.create({
+        data: {
+          saleGroupId: groupId,
+          method: split.method,
+          amountUSD: split.amountUSD,
+          amountVES: split.amountVES,
+          exchangeRate: split.exchangeRate,
+          createdByUserId: session.userId,
+        },
+      });
     }
   });
 
@@ -187,12 +257,20 @@ export async function registerCashierSale(
   revalidatePath("/admin/inventario");
   revalidatePath("/admin/ventas");
 
+  const paymentSummary = finalSplits
+    .map((s) =>
+      s.method === "BOLIVARES"
+        ? `${PAYMENT_METHOD_LABEL[s.method]} ${formatVES(s.amountVES!)} (${formatUSD(s.amountUSD)})`
+        : `${PAYMENT_METHOD_LABEL[s.method] ?? s.method} ${formatUSD(s.amountUSD)}`
+    )
+    .join(" + ");
+
   return {
     success: `Venta registrada por ${formatUSD(total)}.`,
     receipt: {
       cashierName: cashier.name,
       locationName: location.name,
-      paymentMethod: PAYMENT_METHOD_LABEL[paymentMethod] ?? paymentMethod,
+      paymentMethod: paymentSummary,
       date: new Date().toISOString(),
       lines: receiptLines,
       total,
@@ -486,14 +564,10 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
 
   const totalUSD = pendingSales.reduce((s, sale) => s + sale.quantity * sale.unitPrice, 0);
   const commissionTotal = pendingSales.reduce((s, sale) => s + sale.commissionAmount, 0);
-  const totalByMethod: Record<string, { total: number; count: number }> = {};
-  for (const sale of pendingSales) {
-    const key = sale.paymentMethod ?? "EFECTIVO";
-    const current = totalByMethod[key] ?? { total: 0, count: 0 };
-    current.total += sale.quantity * sale.unitPrice;
-    current.count += 1;
-    totalByMethod[key] = current;
-  }
+  const { totalByMethod, labelByGroupId } = await getPaymentBreakdown(
+    pendingSales,
+    (method) => PAYMENT_METHOD_LABEL[method] ?? method
+  );
 
   const closing = await prisma.$transaction(async (tx) => {
     const created = await tx.cashClosing.create({
@@ -512,16 +586,16 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     return created;
   });
 
-  const methodLines = Object.entries(totalByMethod).map(
-    ([method, v]) =>
-      `- ${PAYMENT_METHOD_LABEL[method] ?? method}: ${formatUSD(v.total)} (${v.count} venta${v.count === 1 ? "" : "s"})`
-  );
-  const detailLines = pendingSales.map(
-    (s, i) =>
-      `${i + 1}. ${s.product.name} x${s.quantity} — ${formatUSD(s.quantity * s.unitPrice)} — ${
-        PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"]
-      } (${s.location.name})`
-  );
+  const methodLines = Object.entries(totalByMethod).map(([method, v]) => {
+    const vesPart = v.totalVES > 0 ? ` — ${formatVES(v.totalVES)}` : "";
+    return `- ${PAYMENT_METHOD_LABEL[method] ?? method}: ${formatUSD(v.total)}${vesPart} (${v.count} pago${v.count === 1 ? "" : "s"})`;
+  });
+  const detailLines = pendingSales.map((s, i) => {
+    const label = s.groupId ? labelByGroupId.get(s.groupId) : undefined;
+    return `${i + 1}. ${s.product.name} x${s.quantity} — ${formatUSD(s.quantity * s.unitPrice)} — ${
+      label ?? PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"]
+    } (${s.location.name})`;
+  });
 
   const emailMessage = [
     `Cajero: ${cashier.name}`,
@@ -539,7 +613,12 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
   ].join("\n");
 
   const methodSummary = Object.entries(totalByMethod)
-    .map(([method, v]) => `${PAYMENT_METHOD_LABEL[method] ?? method} ${formatUSD(v.total)}`)
+    .map(
+      ([method, v]) =>
+        `${PAYMENT_METHOD_LABEL[method] ?? method} ${formatUSD(v.total)}${
+          v.totalVES > 0 ? ` (${formatVES(v.totalVES)})` : ""
+        }`
+    )
     .join(", ");
   const whatsappMessage = `${pendingSales.length} ventas, total ${formatUSD(totalUSD)}, comisión ${formatUSD(
     commissionTotal

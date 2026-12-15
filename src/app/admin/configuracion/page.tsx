@@ -1,7 +1,9 @@
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/inventory";
+import { getEffectiveRate, getRateSettings } from "@/lib/exchange-rate";
 import { sendTestNotification } from "./actions";
+import RateForm from "./rate-form";
 
 const STATUS_CLASSES: Record<string, string> = {
   SENT: "bg-emerald-100 text-emerald-700",
@@ -27,6 +29,11 @@ export default async function ConfiguracionPage() {
     orderBy: { createdAt: "desc" },
     take: 30,
   });
+
+  const [effectiveRate, rateSettings] = await Promise.all([
+    getEffectiveRate(),
+    getRateSettings(),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -66,6 +73,44 @@ export default async function ConfiguracionPage() {
           </p>
         </div>
       </div>
+
+      <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
+        <h2 className="mb-1 font-semibold text-wears-black">Tasa del dólar (bolívares)</h2>
+        <p className="mb-3 text-sm text-wears-espresso/60">
+          Las cajas usan esta tasa para convertir a dólares los pagos que el
+          cliente hace en bolívares. Si no colocas una tasa manual, se usa la
+          tasa oficial BCV del día (se busca automáticamente).
+        </p>
+        <div className="mb-4 rounded-lg border border-wears-tan/30 bg-wears-gold/5 p-3 text-sm">
+          {effectiveRate ? (
+            <>
+              <p className="font-medium text-wears-black">
+                Tasa vigente: {effectiveRate.rate.toFixed(2)} Bs. por $1
+              </p>
+              <p className="text-xs text-wears-espresso/60">
+                {effectiveRate.source === "manual" && "Fuente: tasa manual colocada por ti."}
+                {effectiveRate.source === "bcv" &&
+                  `Fuente: BCV oficial${
+                    effectiveRate.bcvFetchedAt
+                      ? ` (obtenida ${formatDateTime(effectiveRate.bcvFetchedAt)})`
+                      : ""
+                  }.`}
+                {effectiveRate.source === "bcv_stale" &&
+                  `Fuente: BCV oficial, última obtenida con éxito el ${
+                    effectiveRate.bcvFetchedAt ? formatDateTime(effectiveRate.bcvFetchedAt) : "—"
+                  } (no se pudo actualizar hoy).`}
+              </p>
+            </>
+          ) : (
+            <p className="text-amber-700">
+              No hay ninguna tasa disponible todavía (no se pudo obtener la tasa BCV y no has
+              colocado una manual). Las cajas no podrán cobrar en bolívares hasta que coloques
+              una tasa manual abajo.
+            </p>
+          )}
+        </div>
+        <RateForm manualRate={rateSettings?.manualRate ?? null} />
+      </section>
 
       <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">

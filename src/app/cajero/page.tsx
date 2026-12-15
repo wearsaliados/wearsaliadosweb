@@ -1,6 +1,7 @@
 import { requireCashier } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/inventory";
+import { getEffectiveRate } from "@/lib/exchange-rate";
 import SaleForm from "./sale-form";
 import ReverseMovementAction from "./reverse-movement-action";
 
@@ -23,7 +24,7 @@ const MOVEMENT_TYPE_CLASSES: Record<string, string> = {
 export default async function CajeroPage() {
   const session = await requireCashier();
 
-  const [locations, products, movements, directInventory, allies] = await Promise.all([
+  const [locations, products, movements, directInventory, allies, effectiveRate] = await Promise.all([
     prisma.location.findMany({
       where: { type: { in: ["WEB", "STORE"] } },
       orderBy: { name: "asc" },
@@ -48,6 +49,7 @@ export default async function CajeroPage() {
       where: { active: true },
       orderBy: { businessName: "asc" },
     }),
+    getEffectiveRate(),
   ]);
 
   const defaultLocation =
@@ -93,6 +95,7 @@ export default async function CajeroPage() {
           defaultLocationId={defaultLocation?.id ?? ""}
           products={productOptions}
           allies={allies.map((a) => ({ id: a.id, businessName: a.businessName }))}
+          effectiveRate={effectiveRate?.rate ?? null}
         />
       </section>
 

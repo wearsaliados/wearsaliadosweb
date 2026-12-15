@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatUSD, formatDateTime, formatDate, venezuelaMonthKey, formatMonthKey } from "@/lib/inventory";
+import { getPaymentBreakdown } from "@/lib/sale-payments";
 import { toggleCashierActive } from "../actions";
 import CommissionForm from "./commission-form";
 import MarkPaidForm from "./mark-paid-form";
@@ -38,6 +39,11 @@ export default async function CashierDetailPage({
     }),
     prisma.commissionPayment.findMany({ where: { cashierUserId: cashier.userId } }),
   ]);
+
+  const { labelByGroupId } = await getPaymentBreakdown(
+    sales,
+    (method) => PAYMENT_METHOD_LABEL[method] ?? method
+  );
 
   const paidByMonth = new Map(payments.map((p) => [p.month, p.amount]));
   const accruedByMonth = new Map<string, number>();
@@ -177,7 +183,8 @@ export default async function CashierDetailPage({
                     {formatUSD(s.quantity * s.unitPrice)}
                   </td>
                   <td className="py-2 pr-4 text-wears-espresso/70">
-                    {s.paymentMethod ? PAYMENT_METHOD_LABEL[s.paymentMethod] : "—"}
+                    {(s.groupId && labelByGroupId.get(s.groupId)) ??
+                      (s.paymentMethod ? PAYMENT_METHOD_LABEL[s.paymentMethod] : "—")}
                   </td>
                   <td className="py-2 pr-4">
                     {s.commissionEligible ? formatUSD(s.commissionAmount) : "—"}
