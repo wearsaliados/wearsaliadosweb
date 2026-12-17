@@ -2,8 +2,8 @@ import Image from "next/image";
 
 const SRC = {
   icon: {
-    white: "/brand/wears-icon-white-bold.png",
-    black: "/brand/wears-icon-black-bold.png",
+    white: "/brand/wears-icon-white.png",
+    black: "/brand/wears-icon-black.png",
   },
   full: { white: "/brand/wears-logo-full-white.png", black: "/brand/wears-logo-full-black.png" },
 } as const;
