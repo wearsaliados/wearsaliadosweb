@@ -78,6 +78,22 @@ enum NotificationStatus {
   FAILED
 }
 
+enum GranizadoCategory {
+  SABOR
+  FIRMA
+  ESPECIAL
+  AFTER
+  PROMO
+}
+
+enum GranizadoPaymentMethod {
+  EFECTIVO_USD
+  EFECTIVO_VES
+  PAGO_MOVIL
+  PUNTO_VENTA
+  ZELLE
+}
+
 model User {
   id                 String              @id @default(cuid())
   email              String              @unique
@@ -346,4 +362,75 @@ model NotificationLog {
   status    NotificationStatus
   error     String?
   createdAt DateTime            @default(now())
+}
+
+/// Caja de granizados (Club Wears) — módulo aparte, no toca el inventario
+/// ni los productos del resto del sistema. Usa la misma sesión/roles.
+model GranizadoSale {
+  id              String    @id @default(cuid())
+  createdAt       DateTime  @default(now())
+  cashierUserId   String
+  cashierName     String
+  tasa            Float
+  totalUSD        Float
+  totalVES        Float
+  changeCurrency  String?
+  changeAmount    Float?
+  changeAmountUSD Float?
+  voided          Boolean   @default(false)
+  voidReason      String?
+  voidedByUserId  String?
+  voidedAt        DateTime?
+
+  items    GranizadoSaleItem[]
+  payments GranizadoPayment[]
+
+  @@index([createdAt])
+}
+
+model GranizadoSaleItem {
+  id         String            @id @default(cuid())
+  saleId     String
+  sale       GranizadoSale     @relation(fields: [saleId], references: [id])
+  productKey String
+  category   GranizadoCategory
+  name       String
+  sabor      String?
+  sizeLabel  String?
+  oz         Int?
+  toppings   String[]
+  quantity   Int
+  unitPrice  Float
+  reference  String?
+
+  @@index([saleId])
+}
+
+model GranizadoPayment {
+  id        String                 @id @default(cuid())
+  saleId    String
+  sale      GranizadoSale          @relation(fields: [saleId], references: [id])
+  method    GranizadoPaymentMethod
+  amount    Float
+  amountUSD Float
+  reference String?
+
+  @@index([saleId])
+}
+
+model GranizadoClosing {
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  dayStart       DateTime
+  cashierUserId  String?
+  cashierLabel   String
+  closedByUserId String
+  saleCount      Int
+  totalUSD       Float
+  expected       Json
+  counted        Json
+  balances       Boolean
+  notes          String?
+
+  @@index([dayStart])
 }

@@ -14,6 +14,7 @@ const links = [
   { href: "/admin/cajeros", label: "Cajeros" },
   { href: "/admin/vendedores", label: "Vendedores" },
   { href: "/admin/ventas", label: "Ventas" },
+  { href: "/granizados", label: "Granizados" },
   { href: "/admin/movimientos", label: "Movimientos" },
   { href: "/admin/reposicion", label: "Reposición" },
   { href: "/admin/soporte", label: "Soporte" },

@@ -42,6 +42,15 @@ export async function requireCashier(): Promise<SessionPayload & { cashierId: st
   return session as SessionPayload & { cashierId: string };
 }
 
+/** Debe usarse al inicio de cada page.tsx / server action de la caja de granizados. */
+export async function requireAdminOrCashier(): Promise<SessionPayload> {
+  const session = await getSession();
+  if (!session || (session.role !== "ADMIN" && session.role !== "CASHIER")) {
+    redirect("/login");
+  }
+  return session;
+}
+
 export async function requireAnySession(): Promise<SessionPayload> {
   const session = await getSession();
   if (!session) {
