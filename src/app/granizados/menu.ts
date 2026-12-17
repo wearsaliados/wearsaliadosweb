@@ -192,7 +192,14 @@ export const MENU: MenuCategoryDef[] = [
 export const MENU_ITEM_BY_ID: Record<string, MenuItem> = {};
 for (const cat of MENU) for (const item of cat.items) MENU_ITEM_BY_ID[item.id] = item;
 
-export type PaymentMethodCode = "EFECTIVO_USD" | "EFECTIVO_VES" | "PAGO_MOVIL" | "PUNTO_VENTA" | "ZELLE";
+export type PaymentMethodCode =
+  | "EFECTIVO_USD"
+  | "EFECTIVO_VES"
+  | "PAGO_MOVIL"
+  | "PUNTO_VENTA"
+  | "ZELLE"
+  | "USDT"
+  | "BANESCO_PANAMA";
 
 export type PaymentMethodDef = {
   key: PaymentMethodCode;
@@ -203,10 +210,12 @@ export type PaymentMethodDef = {
 
 export const PAYMENT_METHODS: PaymentMethodDef[] = [
   { key: "EFECTIVO_USD", label: "Efectivo $", currency: "USD", requiresReference: false },
-  { key: "EFECTIVO_VES", label: "Efectivo Bs", currency: "VES", requiresReference: false },
+  { key: "EFECTIVO_VES", label: "Bolívares", currency: "VES", requiresReference: false },
   { key: "PAGO_MOVIL", label: "Pago móvil", currency: "VES", requiresReference: true },
   { key: "PUNTO_VENTA", label: "Punto de venta", currency: "VES", requiresReference: false },
   { key: "ZELLE", label: "Zelle", currency: "USD", requiresReference: true },
+  { key: "USDT", label: "USDT", currency: "USD", requiresReference: true },
+  { key: "BANESCO_PANAMA", label: "Banesco Panamá", currency: "USD", requiresReference: true },
 ];
 
 export const PAYMENT_METHOD_BY_KEY = Object.fromEntries(

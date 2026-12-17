@@ -33,7 +33,15 @@ const cartLineSchema = z.object({
 });
 
 const paymentSchema = z.object({
-  method: z.enum(["EFECTIVO_USD", "EFECTIVO_VES", "PAGO_MOVIL", "PUNTO_VENTA", "ZELLE"]),
+  method: z.enum([
+    "EFECTIVO_USD",
+    "EFECTIVO_VES",
+    "PAGO_MOVIL",
+    "PUNTO_VENTA",
+    "ZELLE",
+    "USDT",
+    "BANESCO_PANAMA",
+  ]),
   amount: z.number().positive(),
   reference: z.string(),
 });

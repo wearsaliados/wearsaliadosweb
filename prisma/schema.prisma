@@ -92,6 +92,8 @@ enum GranizadoPaymentMethod {
   PAGO_MOVIL
   PUNTO_VENTA
   ZELLE
+  USDT
+  BANESCO_PANAMA
 }
 
 model User {
