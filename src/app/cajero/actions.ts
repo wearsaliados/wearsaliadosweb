@@ -61,6 +61,7 @@ const cartSaleSchema = z.object({
   locationId: z.string().min(1),
   lines: z.array(cartLineSchema).min(1, "Agrega al menos un producto"),
   splits: z.array(splitSchema).min(1, "Agrega al menos un método de pago"),
+  isOnlineSale: z.enum(["true", "false"]).transform((v) => v === "true"),
 });
 
 const AMOUNT_TOLERANCE_USD = 0.01;
@@ -102,30 +103,21 @@ export async function registerCashierSale(
     locationId: formData.get("locationId"),
     lines,
     splits,
+    isOnlineSale: formData.get("isOnlineSale"),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
-  const { locationId, lines: cartLines, splits: rawSplits } = parsed.data;
+  const { locationId, lines: cartLines, splits: rawSplits, isOnlineSale } = parsed.data;
 
   const location = await prisma.location.findUnique({ where: { id: locationId } });
-  if (!location || (location.type !== "WEB" && location.type !== "STORE")) {
-    return { error: "Elige la tienda en línea o un punto físico" };
-  }
-
-  // La tienda en línea ya no mantiene inventario propio: sus ventas se
-  // descuentan del punto físico. "locationId" (el canal elegido) se sigue
-  // guardando tal cual en la venta para el reporte de ventas por canal.
-  let stockLocation = location;
-  if (location.type === "WEB") {
-    const store = await prisma.location.findFirst({ where: { type: "STORE" } });
-    if (!store) return { error: "No se encontró el punto físico principal" };
-    stockLocation = store;
+  if (!location || location.type !== "STORE") {
+    return { error: "Elige un punto físico" };
   }
 
   const [items, cashier, activeSellers, cartProducts] = await Promise.all([
     prisma.inventoryItem.findMany({
-      where: { locationId: stockLocation.id, productId: { in: cartLines.map((l) => l.productId) } },
+      where: { locationId: location.id, productId: { in: cartLines.map((l) => l.productId) } },
       include: { product: true },
     }),
     prisma.cashier.findUnique({ where: { id: session.cashierId } }),
@@ -164,7 +156,7 @@ export async function registerCashierSale(
       const item = itemByProduct.get(productId);
       if (!item || item.quantity < line.quantity) {
         return {
-          error: `Solo hay ${item?.quantity ?? 0} unidades disponibles de ${product.name} en ${stockLocation.name}`,
+          error: `Solo hay ${item?.quantity ?? 0} unidades disponibles de ${product.name} en ${location.name}`,
         };
       }
     }
@@ -255,6 +247,7 @@ export async function registerCashierSale(
           sellerId: line.commissionEligible ? line.sellerId : null,
           sellerCommission,
           createdByUserId: session.userId,
+          isOnlineSale,
         },
       });
       if (!product.isService && item) {
@@ -317,7 +310,7 @@ export async function registerCashierSale(
     success: `Venta registrada por ${formatUSD(total)}.`,
     receipt: {
       cashierName: cashier.name,
-      locationName: location.name,
+      locationName: isOnlineSale ? `${location.name} (venta en línea)` : location.name,
       paymentMethod: paymentSummary,
       date: new Date().toISOString(),
       lines: receiptLines,
@@ -704,7 +697,7 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     const label = s.groupId ? labelByGroupId.get(s.groupId) : undefined;
     return `${i + 1}. ${s.product.name} x${s.quantity} — ${formatUSD(s.quantity * s.unitPrice)} — ${
       label ?? PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"]
-    } (${s.location.name})`;
+    } (${s.location.name}${s.isOnlineSale ? " · en línea" : ""})`;
   });
   const expenseLines = pendingExpenses.map(
     (e, i) =>

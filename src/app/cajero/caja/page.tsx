@@ -151,7 +151,14 @@ export default async function CajeroCajaPage() {
                   <tbody>
                     {pendingSales.map((s) => (
                       <tr key={s.id} className="border-b border-wears-tan/10">
-                        <td className="py-2 pr-4">{s.product.name}</td>
+                        <td className="py-2 pr-4">
+                          {s.product.name}
+                          {s.isOnlineSale && (
+                            <span className="ml-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                              En línea
+                            </span>
+                          )}
+                        </td>
                         <td className="py-2 pr-4">{s.quantity}</td>
                         <td className="py-2 pr-4 text-emerald-600">
                           {formatUSD(s.quantity * s.unitPrice)}

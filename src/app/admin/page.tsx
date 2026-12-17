@@ -50,30 +50,21 @@ export default async function AdminDashboardPage() {
         <ProductSearch rows={searchRows} />
       </section>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         <ValueBreakdownStat
           label="Total unidades"
           value={m.totalUnits.toString()}
           costValue={m.totalInventoryValue}
           manufacturingValue={
-            m.inventoryManufacturingValueByLocationType.WEB +
             m.inventoryManufacturingValueByLocationType.STORE +
             m.inventoryManufacturingValueByLocationType.FACTORY +
             m.inventoryManufacturingValueByLocationType.ALLY
           }
           saleValue={
-            m.inventorySaleValueByLocationType.WEB +
             m.inventorySaleValueByLocationType.STORE +
             m.inventorySaleValueByLocationType.FACTORY +
             m.inventorySaleValueByLocationType.ALLY
           }
-        />
-        <ValueBreakdownStat
-          label="En tienda en línea"
-          value={m.inventoryByLocationType.WEB.toString()}
-          costValue={m.inventoryValueByLocationType.WEB}
-          manufacturingValue={m.inventoryManufacturingValueByLocationType.WEB}
-          saleValue={m.inventorySaleValueByLocationType.WEB}
         />
         <ValueBreakdownStat
           label="En puntos físicos"

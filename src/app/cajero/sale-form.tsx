@@ -72,6 +72,7 @@ export default function SaleForm({
   const [staged, setStaged] = useState<SizedProduct | undefined>();
   const [stagedPrice, setStagedPrice] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [isOnlineSale, setIsOnlineSale] = useState(false);
   const [barcodeInput, setBarcodeInput] = useState("");
   const [barcodeError, setBarcodeError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<typeof saleState.receipt>(undefined);
@@ -87,6 +88,7 @@ export default function SaleForm({
       setStaged(undefined);
       setStagedPrice("");
       setSplits([newSplit()]);
+      setIsOnlineSale(false);
       setPickerVersion((v) => v + 1);
       setReceipt(saleState.receipt);
     }
@@ -292,6 +294,17 @@ export default function SaleForm({
               Agregar producto
             </button>
           </div>
+
+          <label className="flex w-fit items-center gap-2 text-sm text-wears-espresso/70">
+            <input
+              type="checkbox"
+              checked={isOnlineSale}
+              onChange={(e) => setIsOnlineSale(e.target.checked)}
+              className="h-4 w-4"
+            />
+            Venta en línea (pedido de Cueroswears.com)
+          </label>
+          <input type="hidden" name="isOnlineSale" value={isOnlineSale ? "true" : "false"} />
 
           {cart.length > 0 && (
             <div className="rounded-lg border border-wears-tan/30 p-3">

@@ -232,7 +232,7 @@ export async function transferStock(
 
 const locationSchema = z.object({
   name: z.string().min(2, "El nombre es obligatorio"),
-  type: z.enum(["STORE", "FACTORY", "WEB"]),
+  type: z.enum(["STORE", "FACTORY"]),
   address: z.string().optional(),
 });
 

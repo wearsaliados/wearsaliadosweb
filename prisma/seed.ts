@@ -75,11 +75,6 @@ async function main() {
   });
   console.log(`Admin listo: ${adminUser.email} / contraseña: ${adminPassword}`);
 
-  const web = await prisma.location.upsert({
-    where: { id: "loc-web" },
-    update: {},
-    create: { id: "loc-web", name: "Tienda en línea (Cueroswears.com)", type: "WEB" },
-  });
   const store = await prisma.location.upsert({
     where: { id: "loc-store-1" },
     update: {},
@@ -231,15 +226,6 @@ async function main() {
   });
   const [deportivos, sandaliasHDA, nauticos] = legacyProducts;
 
-  await Promise.all(
-    legacyProducts.map((p) =>
-      prisma.inventoryItem.upsert({
-        where: { productId_locationId: { productId: p.id, locationId: web.id } },
-        update: {},
-        create: { productId: p.id, locationId: web.id, quantity: 0, unitCost: p.cost },
-      })
-    )
-  );
   await Promise.all(
     legacyProducts.map((p) =>
       prisma.inventoryItem.upsert({

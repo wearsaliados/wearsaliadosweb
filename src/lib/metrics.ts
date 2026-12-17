@@ -122,9 +122,12 @@ export async function getAdminDashboardMetrics() {
       salesByAlly.set(sale.allyId!, allyEntry);
       allySales.units += sale.quantity;
       allySales.revenue += sale.quantity * sale.unitPrice;
-    } else if (sale.location.type === "WEB" || sale.location.type === "STORE") {
-      directSales[sale.location.type].units += sale.quantity;
-      directSales[sale.location.type].revenue += sale.quantity * sale.unitPrice;
+    } else if (sale.location.type === "STORE") {
+      // "WEB" es la etiqueta de venta en línea (Cueroswears.com); ya no es
+      // una ubicación aparte, el stock siempre sale del punto físico.
+      const key = sale.isOnlineSale ? "WEB" : "STORE";
+      directSales[key].units += sale.quantity;
+      directSales[key].revenue += sale.quantity * sale.unitPrice;
     }
 
     const productEntry = salesByProduct.get(sale.productId) ?? {
@@ -171,7 +174,7 @@ export async function getAdminDashboardMetrics() {
     const revenue = sale.quantity * sale.unitPrice;
     const channel: "web" | "store" | "ally" | null = sale.ally
       ? "ally"
-      : sale.location.type === "WEB"
+      : sale.isOnlineSale
         ? "web"
         : sale.location.type === "STORE"
           ? "store"

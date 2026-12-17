@@ -27,7 +27,7 @@ export default async function MovimientosPage() {
   const [directLocations, giveawayLocations, products, directSales, movements, directInventory] =
     await Promise.all([
       prisma.location.findMany({
-        where: { type: { in: ["WEB", "STORE"] } },
+        where: { type: "STORE" },
         orderBy: { name: "asc" },
       }),
       prisma.location.findMany({
@@ -51,7 +51,7 @@ export default async function MovimientosPage() {
         take: 100,
       }),
       prisma.inventoryItem.findMany({
-        where: { location: { type: { in: ["WEB", "STORE"] } }, quantity: { gt: 0 } },
+        where: { location: { type: "STORE" }, quantity: { gt: 0 } },
         include: { product: true },
         orderBy: { product: { name: "asc" } },
       }),
@@ -81,15 +81,16 @@ export default async function MovimientosPage() {
       <div>
         <h1 className="text-2xl font-semibold text-wears-black">Movimientos</h1>
         <p className="text-sm text-wears-espresso/60">
-          Registra ventas directas de la tienda en línea o el punto físico, y
-          revisa el historial de todo lo que entra, sale o se transfiere en
-          el inventario de Wears.
+          Registra ventas directas en el punto físico (marca &quot;Venta en
+          línea&quot; si fue un pedido de Cueroswears.com), y revisa el
+          historial de todo lo que entra, sale o se transfiere en el
+          inventario de Wears.
         </p>
       </div>
 
       <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
         <h2 className="mb-1 font-semibold text-wears-black">
-          Registrar venta directa (tienda web o punto físico)
+          Registrar venta directa (punto físico)
         </h2>
         <p className="mb-3 text-xs text-wears-espresso/50">
           Para ventas de aliados, se registran desde el panel de cada aliado —
@@ -137,7 +138,14 @@ export default async function MovimientosPage() {
                   <td className="py-2 pr-4 text-wears-espresso/70">
                     {formatDateTime(s.saleDate)}
                   </td>
-                  <td className="py-2 pr-4">{s.location.name}</td>
+                  <td className="py-2 pr-4">
+                    {s.location.name}
+                    {s.isOnlineSale && (
+                      <span className="ml-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                        En línea
+                      </span>
+                    )}
+                  </td>
                   <td className="py-2 pr-4">{s.product.name}</td>
                   <td className="py-2 pr-4">{s.quantity}</td>
                   <td className="py-2 pr-4 text-emerald-600">

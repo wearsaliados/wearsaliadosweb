@@ -40,7 +40,7 @@ export default function DirectSaleForm({
         className="rounded-lg border border-wears-tan/30 px-3 py-2 text-sm"
       >
         <option value="" disabled>
-          Canal (tienda web o punto físico)
+          Punto físico
         </option>
         {locations.map((l) => (
           <option key={l.id} value={l.id}>
@@ -70,6 +70,10 @@ export default function DirectSaleForm({
         placeholder="Precio (opcional, usa el de catálogo)"
         className="rounded-lg border border-wears-tan/30 px-3 py-2 text-sm"
       />
+      <label className="flex items-center gap-2 text-sm text-wears-espresso/70">
+        <input name="isOnlineSale" type="checkbox" value="true" className="h-4 w-4" />
+        Venta en línea (Cueroswears.com)
+      </label>
       <button
         type="submit"
         disabled={pending}

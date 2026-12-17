@@ -16,9 +16,10 @@ const directSaleSchema = z.object({
     z.coerce.number().min(0).optional()
   ),
   note: z.string().optional(),
+  isOnlineSale: z.coerce.boolean().optional().default(false),
 });
 
-/** Registra una venta directa de Wears (tienda en línea o punto físico), sin pasar por un aliado. */
+/** Registra una venta directa de Wears (en un punto físico), sin pasar por un aliado. */
 export async function registerDirectSale(
   _prev: FormState,
   formData: FormData
@@ -28,30 +29,20 @@ export async function registerDirectSale(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
-  const { locationId, productId, quantity, unitPrice, note } = parsed.data;
+  const { locationId, productId, quantity, unitPrice, note, isOnlineSale } = parsed.data;
 
   const location = await prisma.location.findUnique({ where: { id: locationId } });
-  if (!location || (location.type !== "WEB" && location.type !== "STORE")) {
-    return { error: "Elige la tienda en línea o un punto físico" };
-  }
-
-  // La tienda en línea ya no mantiene inventario propio: sus ventas se
-  // descuentan del punto físico. "locationId" (el canal elegido) se sigue
-  // guardando tal cual en la venta para el reporte de ventas por canal.
-  let stockLocation = location;
-  if (location.type === "WEB") {
-    const store = await prisma.location.findFirst({ where: { type: "STORE" } });
-    if (!store) return { error: "No se encontró el punto físico principal" };
-    stockLocation = store;
+  if (!location || location.type !== "STORE") {
+    return { error: "Elige un punto físico" };
   }
 
   const item = await prisma.inventoryItem.findUnique({
-    where: { productId_locationId: { productId, locationId: stockLocation.id } },
+    where: { productId_locationId: { productId, locationId: location.id } },
     include: { product: true },
   });
   if (!item || item.quantity < quantity) {
     return {
-      error: `Solo hay ${item?.quantity ?? 0} unidades disponibles en ${stockLocation.name}`,
+      error: `Solo hay ${item?.quantity ?? 0} unidades disponibles en ${location.name}`,
     };
   }
 
@@ -71,6 +62,7 @@ export async function registerDirectSale(
         unitPrice: finalUnitPrice,
         unitCost: item.unitCost,
         note: note || null,
+        isOnlineSale,
       },
     });
     await tx.inventoryMovement.create({

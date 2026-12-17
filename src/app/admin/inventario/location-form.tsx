@@ -29,7 +29,6 @@ export default function LocationForm() {
       >
         <option value="STORE">Punto físico</option>
         <option value="FACTORY">Fábrica</option>
-        <option value="WEB">Tienda en línea</option>
       </select>
       <input
         name="address"

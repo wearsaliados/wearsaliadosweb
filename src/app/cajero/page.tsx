@@ -27,7 +27,7 @@ export default async function CajeroPage() {
   const [locations, products, movements, directInventory, allies, effectiveRate, sellers] =
     await Promise.all([
       prisma.location.findMany({
-        where: { type: { in: ["WEB", "STORE"] } },
+        where: { type: "STORE" },
         orderBy: { name: "asc" },
       }),
       prisma.product.findMany({
@@ -36,13 +36,13 @@ export default async function CajeroPage() {
         orderBy: { name: "asc" },
       }),
       prisma.inventoryMovement.findMany({
-        where: { inventoryItem: { location: { type: { in: ["WEB", "STORE"] } } } },
+        where: { inventoryItem: { location: { type: "STORE" } } },
         include: { inventoryItem: { include: { product: true, location: true } } },
         orderBy: { createdAt: "desc" },
         take: 100,
       }),
       prisma.inventoryItem.findMany({
-        where: { location: { type: { in: ["WEB", "STORE"] } }, quantity: { gt: 0 } },
+        where: { location: { type: "STORE" }, quantity: { gt: 0 } },
         include: { product: true },
         orderBy: { product: { name: "asc" } },
       }),
@@ -86,8 +86,9 @@ export default async function CajeroPage() {
           Registrar venta
         </h1>
         <p className="text-sm text-wears-espresso/60">
-          Ventas de la tienda en línea o el punto físico. Cuando termines el
-          día, ve a &quot;Cerrar caja&quot; para enviar el reporte.
+          Ventas del punto físico. Marca &quot;Venta en línea&quot; si fue un
+          pedido de Cueroswears.com. Cuando termines el día, ve a
+          &quot;Cerrar caja&quot; para enviar el reporte.
         </p>
       </div>
 
