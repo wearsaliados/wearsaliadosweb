@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatUSD, formatDateTime, formatDate, venezuelaMonthKey, formatMonthKey } from "@/lib/inventory";
+import { formatUSD, formatVES, formatDateTime, formatDate, venezuelaMonthKey, formatMonthKey } from "@/lib/inventory";
 import { getPaymentBreakdown } from "@/lib/sale-payments";
 import { toggleCashierActive } from "../actions";
 import CommissionForm from "./commission-form";
@@ -14,6 +14,8 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
   BANESCO_PANAMA: "Banesco Panamá",
 };
 
+const EXPENSE_TYPE_LABEL: Record<string, string> = { GASTO: "Gasto", INVERSION: "Inversión" };
+
 export default async function CashierDetailPage({
   params,
 }: {
@@ -25,7 +27,7 @@ export default async function CashierDetailPage({
   const cashier = await prisma.cashier.findUnique({ where: { id }, include: { user: true } });
   if (!cashier) notFound();
 
-  const [sales, closings, payments] = await Promise.all([
+  const [sales, closings, payments, expenses] = await Promise.all([
     prisma.sale.findMany({
       where: { createdByUserId: cashier.userId },
       include: { product: true, location: true },
@@ -38,6 +40,11 @@ export default async function CashierDetailPage({
       take: 20,
     }),
     prisma.commissionPayment.findMany({ where: { cashierUserId: cashier.userId } }),
+    prisma.cashExpense.findMany({
+      where: { cashierUserId: cashier.userId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    }),
   ]);
 
   const { labelByGroupId } = await getPaymentBreakdown(
@@ -149,6 +156,81 @@ export default async function CashierDetailPage({
                 <tr>
                   <td colSpan={4} className="py-4 text-center text-wears-espresso/50">
                     Aún no ha cerrado caja.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
+        <h2 className="mb-3 font-semibold text-wears-black">
+          Gastos e inversiones ({expenses.length})
+        </h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-wears-tan/20 text-left text-wears-espresso/60">
+                <th className="py-2 pr-4">Fecha</th>
+                <th className="py-2 pr-4">Tipo</th>
+                <th className="py-2 pr-4">Descripción</th>
+                <th className="py-2 pr-4">Método</th>
+                <th className="py-2 pr-4">Monto</th>
+                <th className="py-2 pr-4">Factura</th>
+                <th className="py-2 pr-4">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {expenses.map((e) => (
+                <tr key={e.id} className="border-b border-wears-tan/10">
+                  <td className="py-2 pr-4 text-wears-espresso/70">
+                    {formatDateTime(e.createdAt)}
+                  </td>
+                  <td className="py-2 pr-4">{EXPENSE_TYPE_LABEL[e.type] ?? e.type}</td>
+                  <td className="py-2 pr-4">{e.description}</td>
+                  <td className="py-2 pr-4 text-wears-espresso/70">
+                    {PAYMENT_METHOD_LABEL[e.paymentMethod] ?? e.paymentMethod}
+                  </td>
+                  <td className="py-2 pr-4 text-red-600">
+                    -{formatUSD(e.amountUSD)}
+                    {e.amountVES != null && (
+                      <span className="block text-xs text-wears-espresso/50">
+                        -{formatVES(e.amountVES)}
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-4">
+                    {e.receiptUrl ? (
+                      <a
+                        href={e.receiptUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-wears-gold hover:underline"
+                      >
+                        Ver
+                      </a>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="py-2 pr-4">
+                    {e.cashClosingId ? (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700">
+                        Cerrado
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700">
+                        Pendiente
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {expenses.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-4 text-center text-wears-espresso/50">
+                    Aún no ha registrado gastos ni inversiones.
                   </td>
                 </tr>
               )}

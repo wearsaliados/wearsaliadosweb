@@ -597,17 +597,21 @@ export async function reverseCashierSaleMovement(
 export async function closeCashRegister(_prev: FormState): Promise<FormState> {
   const session = await requireCashier();
 
-  const [cashier, pendingSales] = await Promise.all([
+  const [cashier, pendingSales, pendingExpenses] = await Promise.all([
     prisma.cashier.findUnique({ where: { id: session.cashierId } }),
     prisma.sale.findMany({
       where: { createdByUserId: session.userId, cashClosingId: null },
       include: { product: true, location: true },
       orderBy: { saleDate: "asc" },
     }),
+    prisma.cashExpense.findMany({
+      where: { cashierUserId: session.userId, cashClosingId: null },
+      orderBy: { createdAt: "asc" },
+    }),
   ]);
   if (!cashier) return { error: "Cajero no encontrado" };
-  if (pendingSales.length === 0) {
-    return { error: "No hay ventas nuevas para cerrar." };
+  if (pendingSales.length === 0 && pendingExpenses.length === 0) {
+    return { error: "No hay ventas ni gastos nuevos para cerrar." };
   }
 
   const totalUSD = pendingSales.reduce((s, sale) => s + sale.quantity * sale.unitPrice, 0);
@@ -617,31 +621,84 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     (method) => PAYMENT_METHOD_LABEL[method] ?? method
   );
 
+  const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const expenseTotal = round2(pendingExpenses.reduce((s, e) => s + e.amountUSD, 0));
+  const expensesByMethod: Record<string, { amountUSD: number; amountVES: number }> = {};
+  for (const e of pendingExpenses) {
+    const cur = expensesByMethod[e.paymentMethod] ?? { amountUSD: 0, amountVES: 0 };
+    cur.amountUSD = round2(cur.amountUSD + e.amountUSD);
+    cur.amountVES = round2(cur.amountVES + (e.amountVES ?? 0));
+    expensesByMethod[e.paymentMethod] = cur;
+  }
+  const methodKeys = new Set([...Object.keys(totalByMethod), ...Object.keys(expensesByMethod)]);
+  const totalByMethodWithExpenses: Record<
+    string,
+    {
+      total: number;
+      count: number;
+      totalVES: number;
+      byBolivarType?: Record<string, { total: number; count: number; totalVES: number }>;
+      expenses: number;
+      expensesVES: number;
+      net: number;
+    }
+  > = {};
+  for (const key of methodKeys) {
+    const sales = totalByMethod[key] ?? { total: 0, count: 0, totalVES: 0 };
+    const exp = expensesByMethod[key] ?? { amountUSD: 0, amountVES: 0 };
+    totalByMethodWithExpenses[key] = {
+      ...sales,
+      expenses: exp.amountUSD,
+      expensesVES: exp.amountVES,
+      net: round2(sales.total - exp.amountUSD),
+    };
+  }
+
   const closing = await prisma.$transaction(async (tx) => {
     const created = await tx.cashClosing.create({
       data: {
         cashierUserId: session.userId,
         saleCount: pendingSales.length,
         totalUSD,
-        totalByMethod,
+        totalByMethod: totalByMethodWithExpenses,
         commissionTotal,
+        expenseTotal,
       },
     });
     await tx.sale.updateMany({
       where: { id: { in: pendingSales.map((s) => s.id) } },
       data: { cashClosingId: created.id },
     });
+    if (pendingExpenses.length) {
+      await tx.cashExpense.updateMany({
+        where: { id: { in: pendingExpenses.map((e) => e.id) } },
+        data: { cashClosingId: created.id },
+      });
+    }
     return created;
   });
 
-  const methodLines = Object.entries(totalByMethod).flatMap(([method, v]) => {
+  const methodLines = Object.entries(totalByMethodWithExpenses).flatMap(([method, raw]) => {
+    const v = raw as {
+      total: number;
+      count: number;
+      totalVES: number;
+      expenses: number;
+      expensesVES: number;
+      net: number;
+      byBolivarType?: Record<string, { total: number; count: number; totalVES: number }>;
+    };
     const vesPart = v.totalVES > 0 ? ` — ${formatVES(v.totalVES)}` : "";
     const mainLine = `- ${PAYMENT_METHOD_LABEL[method] ?? method}: ${formatUSD(v.total)}${vesPart} (${v.count} pago${v.count === 1 ? "" : "s"})`;
     const subLines = Object.entries(v.byBolivarType ?? {}).map(
       ([type, sv]) =>
         `    · ${BOLIVAR_TYPE_LABEL[type] ?? type}: ${formatUSD(sv.total)} — ${formatVES(sv.totalVES)} (${sv.count} pago${sv.count === 1 ? "" : "s"})`
     );
-    return [mainLine, ...subLines];
+    const expenseLine =
+      v.expenses > 0
+        ? `    · Gastos/inversiones: -${formatUSD(v.expenses)}${v.expensesVES > 0 ? ` (-${formatVES(v.expensesVES)})` : ""} → neto ${formatUSD(v.net)}`
+        : null;
+    return [mainLine, ...subLines, ...(expenseLine ? [expenseLine] : [])];
   });
   const detailLines = pendingSales.map((s, i) => {
     const label = s.groupId ? labelByGroupId.get(s.groupId) : undefined;
@@ -649,6 +706,10 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
       label ?? PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"]
     } (${s.location.name})`;
   });
+  const expenseLines = pendingExpenses.map(
+    (e, i) =>
+      `${i + 1}. ${e.type === "GASTO" ? "Gasto" : "Inversión"}: ${e.description} — ${formatUSD(e.amountUSD)} (${PAYMENT_METHOD_LABEL[e.paymentMethod] ?? e.paymentMethod})`
+  );
 
   const emailMessage = [
     `Cajero: ${cashier.name}`,
@@ -660,22 +721,25 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     ...methodLines,
     "",
     `Comisión de esta caja: ${formatUSD(commissionTotal)}`,
+    ...(pendingExpenses.length
+      ? ["", `Gastos e inversiones (${pendingExpenses.length}): -${formatUSD(expenseTotal)}`, ...expenseLines]
+      : []),
     "",
     "Detalle:",
     ...detailLines,
   ].join("\n");
 
-  const methodSummary = Object.entries(totalByMethod)
-    .map(
-      ([method, v]) =>
-        `${PAYMENT_METHOD_LABEL[method] ?? method} ${formatUSD(v.total)}${
-          v.totalVES > 0 ? ` (${formatVES(v.totalVES)})` : ""
-        }`
-    )
+  const methodSummary = Object.entries(totalByMethodWithExpenses)
+    .map(([method, raw]) => {
+      const v = raw as { total: number; totalVES: number; net: number };
+      return `${PAYMENT_METHOD_LABEL[method] ?? method} ${formatUSD(v.net)}${
+        v.totalVES > 0 ? ` (${formatVES(v.totalVES)})` : ""
+      }`;
+    })
     .join(", ");
-  const whatsappMessage = `${pendingSales.length} ventas, total ${formatUSD(totalUSD)}, comisión ${formatUSD(
-    commissionTotal
-  )}. ${methodSummary}`;
+  const whatsappMessage = `${pendingSales.length} ventas, total ${formatUSD(totalUSD)}${
+    expenseTotal > 0 ? `, gastos -${formatUSD(expenseTotal)}` : ""
+  }, comisión ${formatUSD(commissionTotal)}. ${methodSummary}`;
 
   await notifyAdmin({
     event: "cash_closing",
@@ -685,7 +749,10 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
   });
 
   revalidatePath("/cajero/caja");
+  revalidatePath("/cajero/gastos");
   return {
-    success: `Caja cerrada: ${pendingSales.length} ventas por ${formatUSD(totalUSD)}. Se envió el reporte.`,
+    success: `Caja cerrada: ${pendingSales.length} ventas por ${formatUSD(totalUSD)}${
+      expenseTotal > 0 ? `, gastos/inversiones -${formatUSD(expenseTotal)}` : ""
+    }. Se envió el reporte.`,
   };
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { startOfVenezuelaDay } from "@/lib/inventory";
-import { PAYMENT_METHODS, round2, type PaymentMethodCode } from "./menu";
+import { PAYMENT_METHODS, PAYMENT_METHOD_BY_KEY, round2, type PaymentMethodCode } from "./menu";
 
 /** Rango [inicio, fin) del día de Venezuela para una fecha "AAAA-MM-DD". */
 export function dayRangeFor(dateStr: string): { start: Date; end: Date } {
@@ -50,6 +50,36 @@ export function expectedByMethod(
       out[key].amount = round2(out[key].amount - sale.changeAmount);
       out[key].amountUSD = round2(out[key].amountUSD - (sale.changeAmountUSD ?? 0));
     }
+  }
+  return out;
+}
+
+export async function getExpensesForDay(dayStart: Date, dayEnd: Date, cashierUserId?: string) {
+  return prisma.granizadoExpense.findMany({
+    where: {
+      createdAt: { gte: dayStart, lt: dayEnd },
+      ...(cashierUserId ? { cashierUserId } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+/**
+ * Resta de "expected" los gastos e inversiones del día (en la moneda de cada
+ * método) — el dinero que sale de la caja para pagarlos ya no está ahí.
+ */
+export function subtractExpenses(
+  expected: Record<PaymentMethodCode, MethodTotal>,
+  expenses: Awaited<ReturnType<typeof getExpensesForDay>>
+): Record<PaymentMethodCode, MethodTotal> {
+  const out = {} as Record<PaymentMethodCode, MethodTotal>;
+  for (const m of PAYMENT_METHODS) out[m.key] = { ...expected[m.key] };
+  for (const e of expenses) {
+    const key = e.paymentMethod as PaymentMethodCode;
+    const def = PAYMENT_METHOD_BY_KEY[key];
+    const amount = def.currency === "VES" ? (e.amountVES ?? 0) : e.amountUSD;
+    out[key].amount = round2(out[key].amount - amount);
+    out[key].amountUSD = round2(out[key].amountUSD - e.amountUSD);
   }
   return out;
 }

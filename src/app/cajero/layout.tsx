@@ -10,6 +10,7 @@ const links = [
   { href: "/cajero", label: "Registrar venta" },
   { href: "/cajero/inventario", label: "Inventario" },
   { href: "/cajero/caja", label: "Cerrar caja" },
+  { href: "/cajero/gastos", label: "Gastos" },
   { href: "/granizados", label: "Granizados" },
 ];
 

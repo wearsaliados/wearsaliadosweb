@@ -1,7 +1,7 @@
 import { requireAdminOrCashier } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/inventory";
-import { dayRangeFor, getSalesForDay, expectedByMethod, todayStr } from "../data";
+import { dayRangeFor, getSalesForDay, expectedByMethod, todayStr, getExpensesForDay, subtractExpenses } from "../data";
 import { PAYMENT_METHODS, formatUSD, formatMoney, round2 } from "../menu";
 import CashierFilter from "./cashier-filter";
 import ClosingForm from "./closing-form";
@@ -18,10 +18,11 @@ export default async function GranizadosCierrePage({
   const dia = todayStr();
   const { start, end } = dayRangeFor(dia);
 
-  const [allSalesToday, filteredSales, closings] = await Promise.all([
+  const [allSalesToday, filteredSales, closings, filteredExpenses] = await Promise.all([
     getSalesForDay(start, end),
     selected ? getSalesForDay(start, end, selected) : getSalesForDay(start, end),
     prisma.granizadoClosing.findMany({ where: { dayStart: start }, orderBy: { createdAt: "desc" } }),
+    selected ? getExpensesForDay(start, end, selected) : getExpensesForDay(start, end),
   ]);
 
   const cashierOptions = [
@@ -33,10 +34,11 @@ export default async function GranizadosCierrePage({
 
   const live = filteredSales.filter((s) => !s.voided);
   const totalUSD = round2(live.reduce((s, v) => s + v.totalUSD, 0));
-  const expected = expectedByMethod(filteredSales);
+  const expected = subtractExpenses(expectedByMethod(filteredSales), filteredExpenses);
   const expectedByKey = Object.fromEntries(
     PAYMENT_METHODS.map((m) => [m.key, expected[m.key].amount])
   ) as Record<(typeof PAYMENT_METHODS)[number]["key"], number>;
+  const expenseTotal = round2(filteredExpenses.reduce((s, e) => s + e.amountUSD, 0));
 
   return (
     <div>
@@ -48,8 +50,12 @@ export default async function GranizadosCierrePage({
         <CashierFilter value={selected ?? "todos"} options={cashierOptions} />
       </div>
       <p className="mb-5 text-sm text-wears-espresso/60">
-        Hoy · {cashierLabel} · {live.length} venta{live.length === 1 ? "" : "s"} por {formatUSD(totalUSD)}. El
-        efectivo esperado ya descuenta los vueltos.
+        Hoy · {cashierLabel} · {live.length} venta{live.length === 1 ? "" : "s"} por {formatUSD(totalUSD)}
+        {expenseTotal > 0 && <> · gastos/inversiones -{formatUSD(expenseTotal)}</>}. El efectivo esperado ya
+        descuenta los vueltos{expenseTotal > 0 ? " y los gastos/inversiones del día" : ""}.{" "}
+        <a href="/granizados/gastos" className="text-wears-gold underline">
+          Ver gastos e inversiones →
+        </a>
       </p>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

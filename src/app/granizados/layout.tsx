@@ -5,6 +5,7 @@ import TabLink from "./tab-link";
 const TABS = [
   { href: "/granizados", label: "Vender" },
   { href: "/granizados/ventas", label: "Ventas del día" },
+  { href: "/granizados/gastos", label: "Gastos" },
   { href: "/granizados/cierre", label: "Cierre de caja" },
   { href: "/granizados/ajustes", label: "Ajustes" },
 ];

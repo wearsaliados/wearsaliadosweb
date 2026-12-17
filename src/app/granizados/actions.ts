@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireAdminOrCashier } from "@/lib/auth";
 import { getEffectiveRate } from "@/lib/exchange-rate";
-import { getSalesForDay, expectedByMethod } from "./data";
+import { getSalesForDay, expectedByMethod, getExpensesForDay, subtractExpenses } from "./data";
 import {
   MENU_ITEM_BY_ID,
   PAYMENT_METHOD_BY_KEY,
@@ -257,8 +257,11 @@ export async function saveGranizadoClosing(
 
   const dayStart = new Date(input.dayStart);
   const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-  const sales = await getSalesForDay(dayStart, dayEnd, input.cashierUserId ?? undefined);
-  const expected = expectedByMethod(sales);
+  const [sales, expenses] = await Promise.all([
+    getSalesForDay(dayStart, dayEnd, input.cashierUserId ?? undefined),
+    getExpensesForDay(dayStart, dayEnd, input.cashierUserId ?? undefined),
+  ]);
+  const expected = subtractExpenses(expectedByMethod(sales), expenses);
   const liveSales = sales.filter((s) => !s.voided);
   const totalUSD = round2(liveSales.reduce((s, sale) => s + sale.totalUSD, 0));
 

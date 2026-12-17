@@ -23,6 +23,11 @@ enum PaymentMethod {
   BANESCO_PANAMA
 }
 
+enum ExpenseType {
+  GASTO
+  INVERSION
+}
+
 enum BolivarPaymentType {
   PUNTO_DE_VENTA
   PAGO_MOVIL
@@ -113,6 +118,7 @@ model User {
   cashClosings       CashClosing[]
   commissionPayments CommissionPayment[]
   salePayments       SalePayment[]
+  cashExpenses       CashExpense[]
 }
 
 model Cashier {
@@ -135,8 +141,30 @@ model CashClosing {
   totalUSD        Float
   totalByMethod   Json
   commissionTotal Float
+  expenseTotal    Float    @default(0)
 
-  sales Sale[]
+  sales    Sale[]
+  expenses CashExpense[]
+}
+
+/// Gasto o inversión que se paga con el dinero de esta misma caja — baja el
+/// saldo esperado del método de pago elegido en el cierre de caja.
+model CashExpense {
+  id            String        @id @default(cuid())
+  createdAt     DateTime      @default(now())
+  type          ExpenseType
+  description   String
+  paymentMethod PaymentMethod
+  amountUSD     Float
+  amountVES     Float?
+  exchangeRate  Float?
+  receiptUrl    String?
+  cashierUserId String
+  cashier       User          @relation(fields: [cashierUserId], references: [id])
+  cashClosingId String?
+  cashClosing   CashClosing?  @relation(fields: [cashClosingId], references: [id])
+
+  @@index([cashierUserId])
 }
 
 /// Vendedor de piso que atiende al cliente, distinto del cajero que
@@ -435,4 +463,22 @@ model GranizadoClosing {
   notes          String?
 
   @@index([dayStart])
+}
+
+/// Gasto o inversión que se paga con el dinero de la caja de granizados —
+/// baja el saldo esperado del método de pago elegido en el cierre de caja.
+model GranizadoExpense {
+  id            String                 @id @default(cuid())
+  createdAt     DateTime               @default(now())
+  type          ExpenseType
+  description   String
+  paymentMethod GranizadoPaymentMethod
+  amountUSD     Float
+  amountVES     Float?
+  exchangeRate  Float?
+  receiptUrl    String?
+  cashierUserId String
+  cashierName   String
+
+  @@index([createdAt])
 }
