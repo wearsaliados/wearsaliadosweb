@@ -73,9 +73,15 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
   }
   const { cart, payments, changeCurrency } = parsed.data;
 
+  const drinkIds = [...new Set(cart.map((l) => l.productId).filter((id) => !MENU_ITEM_BY_ID[id]))];
+  const drinks = drinkIds.length
+    ? await prisma.granizadoDrink.findMany({ where: { id: { in: drinkIds } } })
+    : [];
+  const drinkById = new Map(drinks.map((d) => [d.id, d]));
+
   const preparedLines: {
     productKey: string;
-    category: "SABOR" | "FIRMA" | "ESPECIAL" | "AFTER" | "PROMO";
+    category: "SABOR" | "FIRMA" | "ESPECIAL" | "AFTER" | "PROMO" | "BEBIDA";
     name: string;
     sabor: string;
     sizeLabel: string;
@@ -86,9 +92,34 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
     reference: string;
   }[] = [];
 
+  const drinkDecrements = new Map<string, number>();
+
   for (const line of cart) {
     const item = MENU_ITEM_BY_ID[line.productId];
-    if (!item) return { error: "Uno de los productos del ticket ya no existe en el menú." };
+    if (!item) {
+      const drink = drinkById.get(line.productId);
+      if (!drink || !drink.active) {
+        return { error: "Uno de los productos del ticket ya no existe en el menú." };
+      }
+      const alreadyInTicket = drinkDecrements.get(drink.id) ?? 0;
+      if (alreadyInTicket + line.quantity > drink.quantity) {
+        return { error: `Solo quedan ${drink.quantity} unidades de ${drink.name}.` };
+      }
+      drinkDecrements.set(drink.id, alreadyInTicket + line.quantity);
+      preparedLines.push({
+        productKey: drink.id,
+        category: "BEBIDA",
+        name: drink.name,
+        sabor: "",
+        sizeLabel: "",
+        oz: null,
+        toppings: [],
+        quantity: line.quantity,
+        unitPrice: drink.price,
+        reference: "",
+      });
+      continue;
+    }
 
     const validSizes = sizesFor(item);
     let size: SizeOption | null = null;
@@ -174,33 +205,51 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
     changeAmount = finalChangeCurrency === "VES" ? round2(sobra * rate) : sobra;
   }
 
-  await prisma.$transaction(async (tx) => {
-    const sale = await tx.granizadoSale.create({
-      data: {
-        cashierUserId: session.userId,
-        cashierName: session.name,
-        tasa: rate,
-        totalUSD: total,
-        totalVES: rate ? round2(total * rate) : 0,
-        changeCurrency: finalChangeCurrency,
-        changeAmount,
-        changeAmountUSD,
-      },
+  try {
+    await prisma.$transaction(async (tx) => {
+      const sale = await tx.granizadoSale.create({
+        data: {
+          cashierUserId: session.userId,
+          cashierName: session.name,
+          tasa: rate,
+          totalUSD: total,
+          totalVES: rate ? round2(total * rate) : 0,
+          changeCurrency: finalChangeCurrency,
+          changeAmount,
+          changeAmountUSD,
+        },
+      });
+      if (preparedLines.length) {
+        await tx.granizadoSaleItem.createMany({
+          data: preparedLines.map((l) => ({ ...l, saleId: sale.id })),
+        });
+      }
+      if (preparedPayments.length) {
+        await tx.granizadoPayment.createMany({
+          data: preparedPayments.map((p) => ({ ...p, saleId: sale.id })),
+        });
+      }
+      for (const [drinkId, qty] of drinkDecrements) {
+        const result = await tx.granizadoDrink.updateMany({
+          where: { id: drinkId, quantity: { gte: qty } },
+          data: { quantity: { decrement: qty } },
+        });
+        if (result.count === 0) {
+          const drink = drinkById.get(drinkId);
+          throw new Error(`Solo quedan ${drink?.quantity ?? 0} unidades de ${drink?.name ?? "esa bebida"}.`);
+        }
+        await tx.granizadoDrinkMovement.create({
+          data: { drinkId, type: "SALE", quantityDelta: -qty, createdByUserId: session.userId },
+        });
+      }
     });
-    if (preparedLines.length) {
-      await tx.granizadoSaleItem.createMany({
-        data: preparedLines.map((l) => ({ ...l, saleId: sale.id })),
-      });
-    }
-    if (preparedPayments.length) {
-      await tx.granizadoPayment.createMany({
-        data: preparedPayments.map((p) => ({ ...p, saleId: sale.id })),
-      });
-    }
-  });
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "No se pudo registrar la venta." };
+  }
 
   revalidatePath("/granizados/ventas");
   revalidatePath("/granizados/cierre");
+  revalidatePath("/granizados/bebidas");
 
   return {
     success: {
@@ -224,17 +273,39 @@ export async function voidGranizadoSale(
   const trimmed = reason.trim();
   if (!trimmed) return { error: "Escribe el motivo de la anulación." };
 
-  const sale = await prisma.granizadoSale.findUnique({ where: { id: saleId } });
+  const sale = await prisma.granizadoSale.findUnique({
+    where: { id: saleId },
+    include: { items: { where: { category: "BEBIDA" } } },
+  });
   if (!sale) return { error: "Venta no encontrada." };
   if (sale.voided) return { error: "Esa venta ya estaba anulada." };
 
-  await prisma.granizadoSale.update({
-    where: { id: saleId },
-    data: { voided: true, voidReason: trimmed, voidedByUserId: session.userId, voidedAt: new Date() },
+  await prisma.$transaction(async (tx) => {
+    await tx.granizadoSale.update({
+      where: { id: saleId },
+      data: { voided: true, voidReason: trimmed, voidedByUserId: session.userId, voidedAt: new Date() },
+    });
+    // Las botellas vendidas en la venta anulada vuelven al inventario.
+    for (const item of sale.items) {
+      await tx.granizadoDrink.update({
+        where: { id: item.productKey },
+        data: { quantity: { increment: item.quantity } },
+      });
+      await tx.granizadoDrinkMovement.create({
+        data: {
+          drinkId: item.productKey,
+          type: "ADJUSTMENT",
+          quantityDelta: item.quantity,
+          note: "Reverso por anulación de venta",
+          createdByUserId: session.userId,
+        },
+      });
+    }
   });
 
   revalidatePath("/granizados/ventas");
   revalidatePath("/granizados/cierre");
+  revalidatePath("/granizados/bebidas");
   return { success: "Venta anulada." };
 }
 
@@ -291,4 +362,132 @@ export async function saveGranizadoClosing(
 
   revalidatePath("/granizados/cierre");
   return { success: "Cierre guardado." };
+}
+
+export type DrinkFormState = { error?: string; success?: string };
+
+const createDrinkSchema = z.object({
+  name: z.string().trim().min(2, "Escribe el nombre de la bebida"),
+  price: z.coerce.number().positive("El precio debe ser mayor a 0"),
+  quantity: z.coerce.number().int().min(0, "La cantidad no puede ser negativa"),
+  minStock: z.coerce.number().int().min(0).optional().default(6),
+});
+
+/** Agrega una bebida nueva al catálogo de la caja de granizados, con su existencia inicial. */
+export async function createGranizadoDrink(
+  _prev: DrinkFormState,
+  formData: FormData
+): Promise<DrinkFormState> {
+  const session = await requireAdmin();
+  const parsed = createDrinkSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  }
+  const { name, price, quantity, minStock } = parsed.data;
+
+  const existing = await prisma.granizadoDrink.findUnique({ where: { name } });
+  if (existing) return { error: "Ya existe una bebida con ese nombre" };
+
+  await prisma.$transaction(async (tx) => {
+    const drink = await tx.granizadoDrink.create({ data: { name, price, quantity, minStock } });
+    if (quantity > 0) {
+      await tx.granizadoDrinkMovement.create({
+        data: {
+          drinkId: drink.id,
+          type: "RECEIVE",
+          quantityDelta: quantity,
+          note: "Existencia inicial",
+          createdByUserId: session.userId,
+        },
+      });
+    }
+  });
+
+  revalidatePath("/granizados/bebidas");
+  revalidatePath("/granizados");
+  return { success: `"${name}" agregada.` };
+}
+
+/** Activa/desactiva una bebida (se oculta de la caja, no se borra el historial). */
+export async function toggleGranizadoDrinkActive(drinkId: string, active: boolean) {
+  await requireAdmin();
+  await prisma.granizadoDrink.update({ where: { id: drinkId }, data: { active } });
+  revalidatePath("/granizados/bebidas");
+  revalidatePath("/granizados");
+}
+
+const updateDrinkPriceSchema = z.object({
+  price: z.coerce.number().positive("El precio debe ser mayor a 0"),
+});
+
+/** Cambia el precio de venta de una bebida (aplica a ventas futuras). */
+export async function updateGranizadoDrinkPrice(
+  drinkId: string,
+  _prev: DrinkFormState,
+  formData: FormData
+): Promise<DrinkFormState> {
+  await requireAdmin();
+  const parsed = updateDrinkPriceSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  }
+  await prisma.granizadoDrink.update({
+    where: { id: drinkId },
+    data: { price: parsed.data.price },
+  });
+  revalidatePath("/granizados/bebidas");
+  revalidatePath("/granizados");
+  return { success: "Precio actualizado" };
+}
+
+const drinkMovementSchema = z.object({
+  type: z.enum(["RECEIVE", "ADJUSTMENT"]),
+  quantityDelta: z.coerce.number().int(),
+  note: z.string().optional(),
+});
+
+/** Registra una entrada de mercancía o un ajuste de cantidad de una bebida. */
+export async function registerGranizadoDrinkMovement(
+  drinkId: string,
+  _prev: DrinkFormState,
+  formData: FormData
+): Promise<DrinkFormState> {
+  const session = await requireAdmin();
+  const parsed = drinkMovementSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  }
+  const { type, quantityDelta, note } = parsed.data;
+  if (type === "RECEIVE" && quantityDelta <= 0) {
+    return { error: "La cantidad que entra debe ser mayor a 0" };
+  }
+  if (quantityDelta === 0) {
+    return { error: "La cantidad no puede ser 0" };
+  }
+
+  const drink = await prisma.granizadoDrink.findUnique({ where: { id: drinkId } });
+  if (!drink) return { error: "Bebida no encontrada" };
+  if (drink.quantity + quantityDelta < 0) {
+    return { error: `Solo hay ${drink.quantity} unidades, no se puede restar ${Math.abs(quantityDelta)}.` };
+  }
+
+  await prisma.$transaction([
+    prisma.granizadoDrink.update({
+      where: { id: drinkId },
+      data: { quantity: { increment: quantityDelta } },
+    }),
+    prisma.granizadoDrinkMovement.create({
+      data: {
+        drinkId,
+        type,
+        quantityDelta,
+        note: note?.trim() || null,
+        createdByUserId: session.userId,
+      },
+    }),
+  ]);
+
+  revalidatePath("/granizados/bebidas");
+  revalidatePath("/granizados");
+  return { success: type === "RECEIVE" ? "Entrada registrada" : "Ajuste registrado" };
 }

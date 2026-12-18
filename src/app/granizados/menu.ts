@@ -4,7 +4,7 @@
 // antes de guardar), así que no debe importar nada de Prisma ni de
 // "server-only".
 
-export type GranizadoCategoryStr = "SABOR" | "FIRMA" | "ESPECIAL" | "AFTER" | "PROMO";
+export type GranizadoCategoryStr = "SABOR" | "FIRMA" | "ESPECIAL" | "AFTER" | "PROMO" | "BEBIDA";
 
 export type SizeOption = { key: string; name: string; oz: number; price: number };
 
@@ -313,5 +313,7 @@ export type PaymentEntry = {
 
 /** Cuenta de botellas/granizados pagados (no promos) para la nota de sellos. */
 export function sealsCount(cart: { category: GranizadoCategoryStr; quantity: number }[]): number {
-  return cart.filter((l) => l.category !== "PROMO").reduce((s, l) => s + l.quantity, 0);
+  return cart
+    .filter((l) => l.category !== "PROMO" && l.category !== "BEBIDA")
+    .reduce((s, l) => s + l.quantity, 0);
 }

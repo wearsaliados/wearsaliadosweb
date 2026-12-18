@@ -132,9 +132,11 @@ function Chip({
 export default function SaleBuilder({
   effectiveRate,
   rateSource,
+  drinks,
 }: {
   effectiveRate: number | null;
   rateSource: "manual" | "bcv" | "bcv_stale" | null;
+  drinks: { id: string; name: string; price: number; quantity: number }[];
 }) {
   const [cart, setCart] = useState<LocalCartLine[]>(() =>
     typeof window === "undefined" ? [] : loadCart()
@@ -212,6 +214,32 @@ export default function SaleBuilder({
         .map((l) => (l.key === key ? { ...l, quantity: l.quantity + delta } : l))
         .filter((l) => l.quantity > 0)
     );
+  }
+
+  function addDrinkToCart(drink: { id: string; name: string; price: number; quantity: number }) {
+    setCart((prev) => {
+      const existing = prev.find((l) => l.productId === drink.id && l.category === "BEBIDA");
+      const inCart = existing?.quantity ?? 0;
+      if (inCart + 1 > drink.quantity) return prev;
+      if (existing) {
+        return prev.map((l) => (l.key === existing.key ? { ...l, quantity: l.quantity + 1 } : l));
+      }
+      const line: LocalCartLine = {
+        key: "l" + ++keySeq,
+        productId: drink.id,
+        category: "BEBIDA",
+        name: drink.name,
+        sabor: "",
+        sizeKey: "",
+        sizeLabel: "",
+        oz: 0,
+        toppings: [],
+        quantity: 1,
+        unitPrice: drink.price,
+        reference: "",
+      };
+      return [...prev, line];
+    });
   }
 
   function openPay() {
@@ -336,6 +364,36 @@ export default function SaleBuilder({
               </div>
             </div>
           ))}
+
+          {drinks.length > 0 && (
+            <div className="mb-6">
+              <h2 className="mb-2 flex items-baseline justify-between gap-2 text-xl font-extrabold text-wears-black">
+                Bebidas
+                <small className="text-sm font-semibold text-wears-gold">Polar y refrescos</small>
+              </h2>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+                {drinks.map((d) => {
+                  const inCart = cart.find((l) => l.productId === d.id && l.category === "BEBIDA")?.quantity ?? 0;
+                  const outOfStock = inCart >= d.quantity;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => addDrinkToCart(d)}
+                      disabled={outOfStock}
+                      className="flex min-h-[92px] flex-col justify-between gap-1.5 rounded-2xl border-2 border-transparent bg-white p-3.5 text-left shadow-sm hover:border-wears-gold disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <b className="text-base leading-tight">{d.name}</b>
+                      <span className="text-xs text-wears-espresso/60">
+                        {outOfStock ? "Agotado" : `Quedan ${d.quantity - inCart}`}
+                      </span>
+                      <i className="not-italic font-bold text-wears-gold">{formatUSD(d.price)}</i>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
         <aside className="hidden self-start rounded-3xl bg-white p-5 shadow-sm lg:sticky lg:top-3 lg:block">

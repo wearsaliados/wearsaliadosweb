@@ -54,6 +54,13 @@ export function expectedByMethod(
   return out;
 }
 
+export async function getActiveDrinks() {
+  return prisma.granizadoDrink.findMany({
+    where: { active: true },
+    orderBy: { name: "asc" },
+  });
+}
+
 export async function getExpensesForDay(dayStart: Date, dayEnd: Date, cashierUserId?: string) {
   return prisma.granizadoExpense.findMany({
     where: {

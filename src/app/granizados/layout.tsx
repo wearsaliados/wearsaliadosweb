@@ -13,6 +13,10 @@ const TABS = [
 export default async function GranizadosLayout({ children }: { children: React.ReactNode }) {
   const session = await requireAdminOrCashier();
   const backHref = session.role === "ADMIN" ? "/admin" : "/cajero";
+  const tabs =
+    session.role === "ADMIN"
+      ? [...TABS, { href: "/granizados/bebidas", label: "Bebidas" }]
+      : TABS;
 
   return (
     <div className="flex flex-1 flex-col bg-wears-cream">
@@ -41,7 +45,7 @@ export default async function GranizadosLayout({ children }: { children: React.R
           </div>
           <p className="mt-1 text-sm text-wears-sand/70">Punto de venta de la barra</p>
           <nav role="tablist" className="mt-4 flex flex-wrap gap-1.5">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <TabLink key={t.href} href={t.href}>
                 {t.label}
               </TabLink>

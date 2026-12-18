@@ -89,6 +89,7 @@ enum GranizadoCategory {
   ESPECIAL
   AFTER
   PROMO
+  BEBIDA
 }
 
 enum GranizadoPaymentMethod {
@@ -484,4 +485,34 @@ model GranizadoExpense {
   cashierName   String
 
   @@index([createdAt])
+}
+
+/// Bebida comprada (ej. Polar, refrescos) que se vende suelta en la caja de
+/// granizados con inventario propio — a diferencia del menú de granizados,
+/// que no tiene stock real.
+model GranizadoDrink {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  price     Float
+  quantity  Int      @default(0)
+  minStock  Int      @default(6)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  movements GranizadoDrinkMovement[]
+}
+
+/// Historial de entradas, ventas y ajustes de stock de una bebida.
+model GranizadoDrinkMovement {
+  id              String       @id @default(cuid())
+  drinkId         String
+  drink           GranizadoDrink @relation(fields: [drinkId], references: [id])
+  type            MovementType
+  quantityDelta   Int
+  note            String?
+  createdByUserId String?
+  createdAt       DateTime     @default(now())
+
+  @@index([drinkId])
 }
