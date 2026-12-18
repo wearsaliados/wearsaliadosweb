@@ -27,12 +27,19 @@ export default async function CashierDetailPage({
   const cashier = await prisma.cashier.findUnique({ where: { id }, include: { user: true } });
   if (!cashier) notFound();
 
-  const [sales, closings, payments, expenses] = await Promise.all([
+  const [sales, allCommissionSales, closings, payments, expenses] = await Promise.all([
     prisma.sale.findMany({
       where: { createdByUserId: cashier.userId },
       include: { product: true, location: true },
       orderBy: { saleDate: "desc" },
       take: 50,
+    }),
+    // Sin límite: las "Ventas recientes" de abajo sí se recortan a 50, pero
+    // la comisión acumulada por mes debe contar TODAS las ventas, si no los
+    // meses más viejos desaparecen de la lista en vez de verse "Pendiente".
+    prisma.sale.findMany({
+      where: { createdByUserId: cashier.userId, commissionEligible: true },
+      select: { saleDate: true, commissionAmount: true },
     }),
     prisma.cashClosing.findMany({
       where: { cashierUserId: cashier.userId },
@@ -54,8 +61,7 @@ export default async function CashierDetailPage({
 
   const paidByMonth = new Map(payments.map((p) => [p.month, p.amount]));
   const accruedByMonth = new Map<string, number>();
-  for (const s of sales) {
-    if (!s.commissionEligible) continue;
+  for (const s of allCommissionSales) {
     const key = venezuelaMonthKey(s.saleDate);
     accruedByMonth.set(key, (accruedByMonth.get(key) ?? 0) + s.commissionAmount);
   }

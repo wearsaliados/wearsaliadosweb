@@ -16,19 +16,26 @@ export default async function SellerDetailPage({
   const seller = await prisma.seller.findUnique({ where: { id } });
   if (!seller) notFound();
 
-  const [sales, payments] = await Promise.all([
+  const [sales, allSales, payments] = await Promise.all([
     prisma.sale.findMany({
       where: { sellerId: id },
       include: { product: true, location: true },
       orderBy: { saleDate: "desc" },
       take: 50,
     }),
+    // Sin límite: las "Ventas recientes" de abajo sí se recortan a 50, pero
+    // la comisión acumulada por mes debe contar TODAS las ventas, si no los
+    // meses más viejos desaparecen de la lista en vez de verse "Pendiente".
+    prisma.sale.findMany({
+      where: { sellerId: id },
+      select: { saleDate: true, sellerCommission: true },
+    }),
     prisma.sellerCommissionPayment.findMany({ where: { sellerId: id } }),
   ]);
 
   const paidByMonth = new Map(payments.map((p) => [p.month, p.amount]));
   const accruedByMonth = new Map<string, number>();
-  for (const s of sales) {
+  for (const s of allSales) {
     const key = venezuelaMonthKey(s.saleDate);
     accruedByMonth.set(key, (accruedByMonth.get(key) ?? 0) + s.sellerCommission);
   }
