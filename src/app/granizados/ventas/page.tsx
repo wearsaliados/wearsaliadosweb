@@ -76,6 +76,18 @@ export default async function GranizadosVentasPage({
       .map(([name, qty]) => ({ name, value: qty, hint: `${qty} porc.` })),
   ];
 
+  const regalosMap = new Map<string, number>();
+  for (const sale of live) {
+    for (const item of sale.items) {
+      if (item.category !== "PROMO") continue;
+      const key = `${item.name} · ${item.sizeLabel || "Única"} · ${item.hasAlcohol ? "Con alcohol" : "Sin alcohol"}`;
+      regalosMap.set(key, (regalosMap.get(key) ?? 0) + item.quantity);
+    }
+  }
+  const regalosItems = [...regalosMap.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, qty]) => ({ name, value: qty, hint: `${qty} und.` }));
+
   const csvHeader = [
     "Fecha",
     "Hora",
@@ -84,6 +96,7 @@ export default async function GranizadosVentasPage({
     "Producto",
     "Sabor",
     "Tamaño",
+    "Con alcohol",
     "Toppings",
     "Cant",
     "Precio unit $",
@@ -108,6 +121,7 @@ export default async function GranizadosVentasPage({
         item.name,
         item.sabor ?? "",
         item.sizeLabel ?? "",
+        item.hasAlcohol ? "Sí" : "No",
         item.toppings.join(" + "),
         item.quantity,
         item.unitPrice,
@@ -159,6 +173,15 @@ export default async function GranizadosVentasPage({
         </section>
       </div>
 
+      {regalosItems.length > 0 && (
+        <div className="mb-6">
+          <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
+            <h3 className="mb-3 font-semibold text-wears-black">Regalos y canjes entregados</h3>
+            <BarList items={regalosItems} />
+          </section>
+        </div>
+      )}
+
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-xl font-semibold text-wears-black">Detalle de ventas</h3>
         <CsvButton header={csvHeader} rows={csvRows} dia={dia} />
@@ -192,6 +215,7 @@ export default async function GranizadosVentasPage({
                       {i.sabor && i.category !== "SABOR" ? ` ${i.sabor}` : ""}
                       {i.sizeLabel ? ` · ${i.sizeLabel}` : ""}
                       {i.toppings.length ? ` + ${i.toppings.join(", ")}` : ""}
+                      {i.hasAlcohol ? " · Con alcohol" : ""}
                       {i.reference ? ` · Ref.: ${i.reference}` : ""}
                     </div>
                   ))}

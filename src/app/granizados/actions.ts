@@ -14,6 +14,7 @@ import {
   PAYMENT_METHOD_BY_KEY,
   PAYMENT_METHODS,
   SABORES,
+  AFTER_SABORES,
   TOPPING_PRICE,
   sizesFor,
   unitPriceFor,
@@ -34,6 +35,7 @@ const cartLineSchema = z.object({
   reference: z.string(),
   toppings: z.array(z.string()),
   quantity: z.number().int().positive(),
+  hasAlcohol: z.boolean().optional().default(false),
 });
 
 const paymentSchema = z.object({
@@ -94,6 +96,7 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
     quantity: number;
     unitPrice: number;
     reference: string;
+    hasAlcohol: boolean;
   }[] = [];
 
   const drinkDecrements = new Map<string, number>();
@@ -121,11 +124,15 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
         quantity: line.quantity,
         unitPrice: drink.price,
         reference: "",
+        hasAlcohol: false,
       });
       continue;
     }
 
-    const validSizes = sizesFor(item);
+    const isGift = item.kind === "gratis" || item.kind === "canje";
+    const hasAlcohol = isGift && line.hasAlcohol;
+
+    const validSizes = sizesFor(item, hasAlcohol);
     let size: SizeOption | null = null;
     if (validSizes) {
       size = validSizes.find((s) => s.key === line.sizeKey) ?? null;
@@ -139,14 +146,15 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
     }
 
     let sabor = item.sabor ?? "";
-    if (item.kind === "gratis" || item.kind === "canje") {
-      if (!SABORES.includes(line.sabor)) {
+    if (isGift) {
+      const validSabores = hasAlcohol ? AFTER_SABORES : SABORES;
+      if (!validSabores.includes(line.sabor)) {
         return { error: `Elige el sabor de ${item.name}.` };
       }
       sabor = line.sabor;
     }
     if (item.kind === "gratis" && !line.reference.trim()) {
-      return { error: "Anota qué producto Wears compró el cliente (Grumete gratis)." };
+      return { error: "Anota qué producto Wears compró el cliente (regalo)." };
     }
 
     const unitPrice = unitPriceFor(item, size, line.toppings);
@@ -162,6 +170,7 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
       quantity: line.quantity,
       unitPrice,
       reference: item.kind === "gratis" ? line.reference.trim() : "",
+      hasAlcohol,
     });
   }
 

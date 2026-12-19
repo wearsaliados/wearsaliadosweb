@@ -174,15 +174,15 @@ export const MENU: MenuCategoryDef[] = [
       {
         id: "p-gru",
         category: "PROMO",
-        name: "Grumete gratis",
-        description: "Grumete 5 oz de cualquier sabor, gratis por comprar un producto Wears",
+        name: "Granizado de regalo",
+        description: "Grumete, Marinero o Capitán — con o sin alcohol — gratis por comprar un producto Wears",
         kind: "gratis",
       },
       {
         id: "p-sop",
         category: "PROMO",
         name: "Canje Soporte Wears",
-        description: "6 sellos del Soporte Wears = 1 granizado sencillo gratis",
+        description: "6 sellos del Soporte Wears = 1 granizado gratis (con o sin alcohol)",
         kind: "canje",
       },
     ],
@@ -191,6 +191,9 @@ export const MENU: MenuCategoryDef[] = [
 
 export const MENU_ITEM_BY_ID: Record<string, MenuItem> = {};
 for (const cat of MENU) for (const item of cat.items) MENU_ITEM_BY_ID[item.id] = item;
+
+/** Nombres de los cócteles de la Carta After — los sabores válidos cuando un regalo o canje se da "con alcohol". */
+export const AFTER_SABORES: string[] = MENU.find((c) => c.id === "AFTER")!.items.map((i) => i.name);
 
 export type PaymentMethodCode =
   | "EFECTIVO_USD"
@@ -256,10 +259,15 @@ export function unitPriceFor(item: MenuItem, size: SizeOption | null, toppings: 
   return round2(basePrice(item, size) + toppingsCost(toppings));
 }
 
-export function sizesFor(item: MenuItem): SizeOption[] | null {
+/**
+ * `hasAlcohol` solo importa para "gratis"/"canje": cuando el regalo o canje
+ * es con alcohol, en realidad se sirve un cóctel de la Carta After, que
+ * solo viene en sus dos tamaños (12/16 oz), no en Grumete/Marinero/Capitán.
+ */
+export function sizesFor(item: MenuItem, hasAlcohol?: boolean): SizeOption[] | null {
   if (item.kind === "after") return AFTER_SIZES;
-  if (item.kind === "size" || item.kind === "firma" || item.kind === "canje") return SIZES;
-  if (item.kind === "gratis") return [SIZES[0]];
+  if (item.kind === "gratis" || item.kind === "canje") return hasAlcohol ? AFTER_SIZES : SIZES;
+  if (item.kind === "size" || item.kind === "firma") return SIZES;
   return null;
 }
 

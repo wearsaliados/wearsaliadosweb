@@ -436,6 +436,9 @@ model GranizadoSaleItem {
   quantity   Int
   unitPrice  Float
   reference  String?
+  /// Para regalos/canjes (categoría PROMO): si en vez del granizado normal
+  /// se entregó un cóctel de la Carta After.
+  hasAlcohol Boolean           @default(false)
 
   @@index([saleId])
 }

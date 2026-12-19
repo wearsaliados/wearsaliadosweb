@@ -6,6 +6,7 @@ import {
   PAYMENT_METHODS,
   PAYMENT_METHOD_BY_KEY,
   SABORES,
+  AFTER_SABORES,
   TOPPING_GROUPS,
   SIZES,
   sizesFor,
@@ -36,6 +37,7 @@ type LocalCartLine = {
   quantity: number;
   unitPrice: number;
   reference: string;
+  hasAlcohol: boolean;
 };
 
 function lineDesc(l: LocalCartLine): string {
@@ -43,6 +45,7 @@ function lineDesc(l: LocalCartLine): string {
     l.sabor,
     l.sizeLabel ? (l.sizeLabel.includes("oz") ? l.sizeLabel : `${l.sizeLabel} ${l.oz} oz`) : "",
     l.toppings.length ? "+ " + l.toppings.join(", ") : "",
+    l.hasAlcohol ? "Con alcohol" : "",
     l.reference ? "Ref.: " + l.reference : "",
   ];
   return parts.filter(Boolean).join(" · ");
@@ -74,6 +77,7 @@ type BuilderState = {
   toppings: string[];
   qty: number;
   reference: string;
+  hasAlcohol: boolean;
   error: string;
 };
 
@@ -161,7 +165,7 @@ export default function SaleBuilder({
   const totalBs = effectiveRate ? round2(total * effectiveRate) : 0;
 
   function openBuilder(item: MenuItem) {
-    const sizes = sizesFor(item);
+    const sizes = sizesFor(item, false);
     const defaultSize = item.kind === "gratis" ? SIZES[0] : sizes ? sizes[sizes.length - 1] : null;
     setBuilder({
       item,
@@ -171,6 +175,21 @@ export default function SaleBuilder({
       toppings: [],
       qty: 1,
       reference: "",
+      hasAlcohol: false,
+      error: "",
+    });
+  }
+
+  /** Al marcar/desmarcar "con alcohol" en un regalo o canje, cambia la lista de tamaños válidos (la Carta After solo viene en 12/16 oz) y se reinicia el sabor elegido, que ya no sería válido en la otra lista. */
+  function setBuilderAlcohol(hasAlcohol: boolean) {
+    if (!builder) return;
+    const sizes = sizesFor(builder.item, hasAlcohol);
+    setBuilder({
+      ...builder,
+      hasAlcohol,
+      sizes,
+      size: sizes ? sizes[sizes.length - 1] : null,
+      sabor: "",
       error: "",
     });
   }
@@ -203,6 +222,7 @@ export default function SaleBuilder({
       quantity: b.qty,
       unitPrice: builderUnitPrice(b),
       reference: b.item.kind === "gratis" ? b.reference.trim() : "",
+      hasAlcohol: (b.item.kind === "gratis" || b.item.kind === "canje") && b.hasAlcohol,
     };
     setCart((prev) => [...prev, line]);
     setBuilder(null);
@@ -237,6 +257,7 @@ export default function SaleBuilder({
         quantity: 1,
         unitPrice: drink.price,
         reference: "",
+        hasAlcohol: false,
       };
       return [...prev, line];
     });
@@ -302,6 +323,7 @@ export default function SaleBuilder({
         reference: l.reference,
         toppings: l.toppings,
         quantity: l.quantity,
+        hasAlcohol: l.hasAlcohol,
       })),
       payments: pay.list.map((p) => ({ method: p.method, amount: p.amount, reference: p.reference })),
       changeCurrency: paySobra > 0.01 ? pay.changeCurrency : null,
@@ -448,7 +470,7 @@ export default function SaleBuilder({
             builder.item.kind === "after"
               ? "Carta After · confirma que el cliente es mayor de 18 años"
               : builder.item.kind === "gratis"
-                ? "Grumete de 5 oz sin costo al comprar un producto Wears"
+                ? "Grumete, Marinero o Capitán sin costo al comprar un producto Wears"
                 : builder.item.kind === "canje"
                   ? "Granizado sin costo al completar los 6 sellos del Soporte Wears. Los toppings se cobran."
                   : builder.item.description
@@ -457,9 +479,19 @@ export default function SaleBuilder({
         >
           {(builder.item.kind === "gratis" || builder.item.kind === "canje") && (
             <>
+              <p className="mb-1.5 mt-3 text-sm font-semibold text-wears-espresso/70">¿Con alcohol?</p>
+              <div className="flex flex-wrap gap-2">
+                <Chip active={!builder.hasAlcohol} onClick={() => setBuilderAlcohol(false)}>
+                  Sin alcohol
+                </Chip>
+                <Chip active={builder.hasAlcohol} onClick={() => setBuilderAlcohol(true)}>
+                  Con alcohol (Carta After)
+                </Chip>
+              </div>
+
               <p className="mb-1.5 mt-3 text-sm font-semibold text-wears-espresso/70">Sabor</p>
               <div className="flex flex-wrap gap-2">
-                {SABORES.map((s) => (
+                {(builder.hasAlcohol ? AFTER_SABORES : SABORES).map((s) => (
                   <Chip key={s} active={builder.sabor === s} onClick={() => setBuilder({ ...builder, sabor: s, error: "" })}>
                     {s}
                   </Chip>
@@ -477,7 +509,11 @@ export default function SaleBuilder({
                     key={s.key}
                     active={builder.size?.key === s.key}
                     onClick={() => setBuilder({ ...builder, size: s })}
-                    sub={builder.item.kind === "canje" ? "Gratis" : formatUSD(unitPriceFor(builder.item, s, []))}
+                    sub={
+                      builder.item.kind === "canje" || builder.item.kind === "gratis"
+                        ? "Gratis"
+                        : formatUSD(unitPriceFor(builder.item, s, []))
+                    }
                   >
                     {s.name}
                     {builder.item.kind !== "after" ? ` · ${s.oz} oz` : ""}
