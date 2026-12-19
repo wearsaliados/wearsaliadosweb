@@ -5,7 +5,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireAdminOrCashier } from "@/lib/auth";
 import { getEffectiveRate } from "@/lib/exchange-rate";
+import { notifyAdmin } from "@/lib/notifications";
+import { formatDateTime } from "@/lib/inventory";
 import { getSalesForDay, expectedByMethod, getExpensesForDay, subtractExpenses } from "./data";
+import { buildGranizadoClosingEmailHtml } from "./closing-email-html";
 import {
   MENU_ITEM_BY_ID,
   PAYMENT_METHOD_BY_KEY,
@@ -19,6 +22,7 @@ import {
   round2,
   formatUSD,
   formatVES,
+  formatMoney,
   type PaymentMethodCode,
   type SizeOption,
 } from "./menu";
@@ -344,8 +348,9 @@ export async function saveGranizadoClosing(
   const countedJson: Record<string, number> = {};
   for (const m of PAYMENT_METHODS) expectedJson[m.key] = expected[m.key].amount;
   for (const k of countedKeys) countedJson[k] = round2(input.counted[k] ?? 0);
+  const notes = input.notes.trim() || null;
 
-  await prisma.granizadoClosing.create({
+  const closing = await prisma.granizadoClosing.create({
     data: {
       dayStart,
       cashierUserId: input.cashierUserId,
@@ -356,8 +361,67 @@ export async function saveGranizadoClosing(
       expected: expectedJson,
       counted: countedJson,
       balances,
-      notes: input.notes.trim() || null,
+      notes,
     },
+  });
+
+  const emailHtml = buildGranizadoClosingEmailHtml({
+    cashierLabel: input.cashierLabel,
+    closedAtLabel: formatDateTime(closing.createdAt),
+    saleCount: liveSales.length,
+    totalUSD,
+    balances,
+    methodRows: PAYMENT_METHODS.map((m) => ({
+      label: m.label,
+      currency: m.currency,
+      expected: expectedJson[m.key],
+      counted: countedJson[m.key] ?? null,
+      diff: countedJson[m.key] !== undefined ? round2(countedJson[m.key] - expectedJson[m.key]) : null,
+    })),
+    expenses: expenses.map((e) => ({
+      type: e.type,
+      description: e.description,
+      amountUSD: e.amountUSD,
+      methodLabel: PAYMENT_METHOD_BY_KEY[e.paymentMethod].label,
+    })),
+    notes,
+  });
+  const emailText = [
+    `Cajero: ${input.cashierLabel}`,
+    `Cierre: ${formatDateTime(closing.createdAt)}`,
+    `Ventas incluidas: ${liveSales.length}`,
+    `Total vendido: ${formatUSD(totalUSD)}`,
+    `¿Cuadra la caja?: ${balances ? "Sí" : "No"}`,
+    "",
+    "Esperado vs. contado:",
+    ...PAYMENT_METHODS.map((m) => {
+      const counted = countedJson[m.key];
+      const diff = counted !== undefined ? round2(counted - expectedJson[m.key]) : null;
+      const diffLabel =
+        diff === null ? "sin contar" : diff === 0 ? "cuadra" : `${diff > 0 ? "sobra" : "falta"} ${formatMoney(Math.abs(diff), m.currency)}`;
+      return `- ${m.label}: esperado ${formatMoney(expectedJson[m.key], m.currency)} · contado ${
+        counted === undefined ? "—" : formatMoney(counted, m.currency)
+      } · ${diffLabel}`;
+    }),
+    ...(expenses.length
+      ? [
+          "",
+          `Gastos e inversiones del día (${expenses.length}):`,
+          ...expenses.map(
+            (e, i) =>
+              `${i + 1}. ${e.type === "GASTO" ? "Gasto" : "Inversión"}: ${e.description} — ${formatUSD(e.amountUSD)} (${PAYMENT_METHOD_BY_KEY[e.paymentMethod].label})`
+          ),
+        ]
+      : []),
+    ...(notes ? ["", `Notas: ${notes}`] : []),
+  ].join("\n");
+
+  await notifyAdmin({
+    event: "granizado_cash_closing",
+    subject: `Cierre de caja — Granizados — ${input.cashierLabel} — ${formatDateTime(closing.createdAt)}`,
+    message: emailText,
+    whatsappMessage: `${liveSales.length} ventas, total ${formatUSD(totalUSD)}. ¿Cuadra? ${balances ? "Sí" : "No"}.`,
+    html: emailHtml,
   });
 
   revalidatePath("/granizados/cierre");
