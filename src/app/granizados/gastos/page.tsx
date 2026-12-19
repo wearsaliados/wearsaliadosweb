@@ -1,9 +1,12 @@
 import { requireAdminOrCashier } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { formatDateTime } from "@/lib/inventory";
 import { dayRangeFor, getExpensesForDay, todayStr } from "../data";
 import { getEffectiveRate } from "@/lib/exchange-rate";
 import { PAYMENT_METHOD_BY_KEY, formatUSD, formatMoney, round2 } from "../menu";
 import ExpenseForm from "./expense-form";
 import DeleteExpenseButton from "./delete-expense-button";
+import ExpenseHistory, { type GranizadoExpenseHistoryRow } from "./expense-history";
 
 const TYPE_LABEL: Record<string, string> = { GASTO: "Gasto", INVERSION: "Inversión" };
 
@@ -12,12 +15,28 @@ export default async function GranizadosGastosPage() {
   const dia = todayStr();
   const { start, end } = dayRangeFor(dia);
 
-  const [expenses, effectiveRate] = await Promise.all([
+  const [expenses, allExpenses, effectiveRate] = await Promise.all([
     getExpensesForDay(start, end),
+    prisma.granizadoExpense.findMany({ orderBy: { createdAt: "desc" } }),
     getEffectiveRate(),
   ]);
 
   const total = round2(expenses.reduce((s, e) => s + e.amountUSD, 0));
+  const historyRows: GranizadoExpenseHistoryRow[] = allExpenses.map((e) => {
+    const def = PAYMENT_METHOD_BY_KEY[e.paymentMethod as keyof typeof PAYMENT_METHOD_BY_KEY];
+    return {
+      id: e.id,
+      dateLabel: formatDateTime(e.createdAt),
+      cashierName: e.cashierName,
+      typeLabel: TYPE_LABEL[e.type] ?? e.type,
+      description: e.description,
+      methodLabel: def?.label ?? e.paymentMethod,
+      amountLabel: formatUSD(e.amountUSD),
+      vesLabel: e.amountVES != null && def?.currency === "VES" ? formatMoney(e.amountVES, "VES") : null,
+      receiptUrl: e.receiptUrl,
+      canDelete: e.cashierUserId === session.userId,
+    };
+  });
 
   return (
     <div className="flex flex-col gap-8">
@@ -97,6 +116,16 @@ export default async function GranizadosGastosPage() {
             </table>
           </div>
         )}
+      </section>
+
+      <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
+        <h2 className="mb-3 font-semibold text-wears-black">
+          Historial completo ({allExpenses.length})
+        </h2>
+        <p className="mb-3 text-xs text-wears-espresso/50">
+          Busca para verificar qué ya se pagó (nómina, servicios, etc.) de cualquier día.
+        </p>
+        <ExpenseHistory expenses={historyRows} />
       </section>
     </div>
   );

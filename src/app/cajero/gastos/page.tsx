@@ -4,6 +4,7 @@ import { formatUSD, formatVES, formatDateTime } from "@/lib/inventory";
 import { getEffectiveRate } from "@/lib/exchange-rate";
 import ExpenseForm from "./expense-form";
 import DeleteExpenseButton from "./delete-expense-button";
+import ExpenseHistory, { type ExpenseHistoryRow } from "./expense-history";
 
 const TYPE_LABEL: Record<string, string> = { GASTO: "Gasto", INVERSION: "Inversión" };
 const PAYMENT_METHOD_LABEL: Record<string, string> = {
@@ -15,15 +16,27 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
 
 export default async function GastosPage() {
   const session = await requireCashier();
-  const [pending, effectiveRate] = await Promise.all([
+  const [allExpenses, effectiveRate] = await Promise.all([
     prisma.cashExpense.findMany({
-      where: { cashierUserId: session.userId, cashClosingId: null },
+      where: { cashierUserId: session.userId },
       orderBy: { createdAt: "desc" },
     }),
     getEffectiveRate(),
   ]);
 
+  const pending = allExpenses.filter((e) => !e.cashClosingId);
   const total = pending.reduce((s, e) => s + e.amountUSD, 0);
+  const historyRows: ExpenseHistoryRow[] = allExpenses.map((e) => ({
+    id: e.id,
+    dateLabel: formatDateTime(e.createdAt),
+    typeLabel: TYPE_LABEL[e.type] ?? e.type,
+    description: e.description,
+    methodLabel: PAYMENT_METHOD_LABEL[e.paymentMethod] ?? e.paymentMethod,
+    amountLabel: formatUSD(e.amountUSD),
+    vesLabel: e.amountVES != null ? formatVES(e.amountVES) : null,
+    receiptUrl: e.receiptUrl,
+    pending: !e.cashClosingId,
+  }));
 
   return (
     <div className="flex flex-col gap-8">
@@ -98,6 +111,16 @@ export default async function GastosPage() {
             </table>
           </div>
         )}
+      </section>
+
+      <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
+        <h2 className="mb-3 font-semibold text-wears-black">
+          Historial completo ({allExpenses.length})
+        </h2>
+        <p className="mb-3 text-xs text-wears-espresso/50">
+          Busca para verificar qué ya pagaste (nómina, servicios, etc.) y qué sigue pendiente.
+        </p>
+        <ExpenseHistory expenses={historyRows} />
       </section>
     </div>
   );
