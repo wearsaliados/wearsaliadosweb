@@ -8,6 +8,8 @@ type NotifyInput = {
   message: string;
   /** Si se define, se usa este texto (más corto) para el WhatsApp en vez de `message` — las plantillas de WhatsApp no aceptan saltos de línea. */
   whatsappMessage?: string;
+  /** Versión en HTML del correo (opcional) — si no se define, el correo se envía solo en texto plano. */
+  html?: string;
 };
 
 let transporter: ReturnType<typeof nodemailer.createTransport> | null | undefined;
@@ -87,6 +89,7 @@ async function sendEmail(input: NotifyInput) {
       to,
       subject: input.subject,
       text: input.message,
+      html: input.html,
     });
     await prisma.notificationLog.create({
       data: {

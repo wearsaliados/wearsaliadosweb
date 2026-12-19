@@ -11,6 +11,7 @@ import { getEffectiveRate } from "@/lib/exchange-rate";
 import { getPaymentBreakdown } from "@/lib/sale-payments";
 import { buildReceiptHtml, tallaLabel } from "./receipt-html";
 import { WEARS_LOGO_ICON_BASE64 } from "./logo-data";
+import { buildClosingEmailHtml } from "./closing-email-html";
 
 export type FormState = { error?: string; success?: string; receipt?: Receipt };
 
@@ -734,11 +735,64 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     expenseTotal > 0 ? `, gastos -${formatUSD(expenseTotal)}` : ""
   }, comisión ${formatUSD(commissionTotal)}. ${methodSummary}`;
 
+  const emailHtml = buildClosingEmailHtml({
+    cashierName: cashier.name,
+    closedAtLabel: formatDateTime(closing.closedAt),
+    saleCount: pendingSales.length,
+    totalUSD,
+    methodRows: Object.entries(totalByMethodWithExpenses).map(([method, raw]) => {
+      const v = raw as {
+        total: number;
+        count: number;
+        totalVES: number;
+        expenses: number;
+        expensesVES: number;
+        net: number;
+        byBolivarType?: Record<string, { total: number; count: number; totalVES: number }>;
+      };
+      return {
+        label: PAYMENT_METHOD_LABEL[method] ?? method,
+        total: v.total,
+        totalVES: v.totalVES,
+        count: v.count,
+        byBolivarType: v.byBolivarType
+          ? Object.entries(v.byBolivarType).map(([type, sv]) => ({
+              label: BOLIVAR_TYPE_LABEL[type] ?? type,
+              total: sv.total,
+              totalVES: sv.totalVES,
+              count: sv.count,
+            }))
+          : undefined,
+        expenses: v.expenses,
+        expensesVES: v.expensesVES,
+        net: v.net,
+      };
+    }),
+    commissionTotal,
+    expenseTotal,
+    expenses: pendingExpenses.map((e) => ({
+      type: e.type,
+      description: e.description,
+      amountUSD: e.amountUSD,
+      methodLabel: PAYMENT_METHOD_LABEL[e.paymentMethod] ?? e.paymentMethod,
+    })),
+    details: pendingSales.map((s) => ({
+      productName: s.product.name,
+      quantity: s.quantity,
+      total: s.quantity * s.unitPrice,
+      paymentLabel:
+        (s.groupId && labelByGroupId.get(s.groupId)) ?? PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"],
+      locationName: s.location.name,
+      isOnlineSale: s.isOnlineSale,
+    })),
+  });
+
   await notifyAdmin({
     event: "cash_closing",
     subject: `Cierre de caja — ${cashier.name} — ${formatDate(closing.closedAt)}`,
     message: emailMessage,
     whatsappMessage,
+    html: emailHtml,
   });
 
   revalidatePath("/cajero/caja");
