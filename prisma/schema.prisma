@@ -1,0 +1,521 @@
+// Esquema de datos - Wears Inventario (panel de administración e inventario de aliados comerciales)
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  ALLY
+  CASHIER
+}
+
+enum PaymentMethod {
+  EFECTIVO
+  BOLIVARES
+  USDT
+  BANESCO_PANAMA
+}
+
+enum ExpenseType {
+  GASTO
+  INVERSION
+}
+
+enum BolivarPaymentType {
+  PUNTO_DE_VENTA
+  PAGO_MOVIL
+}
+
+enum LocationType {
+  WEB
+  STORE
+  FACTORY
+  ALLY
+}
+
+enum AcquisitionType {
+  PURCHASE
+  CONSIGNMENT
+}
+
+enum MovementType {
+  RECEIVE
+  SALE
+  ADJUSTMENT
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+enum LedgerType {
+  CONSIGNMENT_CHARGE
+  PAYMENT
+  ADJUSTMENT
+}
+
+enum SupportType {
+  ACTIVACION_MARCA
+  PROBLEMA_PRODUCTO
+  PEDIDO_ANTICIPADO
+  OTRO
+}
+
+enum SupportStatus {
+  PENDIENTE
+  EN_PROCESO
+  RESUELTO
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  SENT
+  SKIPPED
+  FAILED
+}
+
+enum GranizadoCategory {
+  SABOR
+  FIRMA
+  ESPECIAL
+  AFTER
+  PROMO
+  BEBIDA
+}
+
+enum GranizadoPaymentMethod {
+  EFECTIVO_USD
+  EFECTIVO_VES
+  PAGO_MOVIL
+  PUNTO_VENTA
+  ZELLE
+  USDT
+  BANESCO_PANAMA
+}
+
+model User {
+  id                 String              @id @default(cuid())
+  email              String              @unique
+  passwordHash       String
+  role               Role
+  name               String
+  active             Boolean             @default(true)
+  mustChangePw       Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  ally               Ally?
+  cashier            Cashier?
+  movements          InventoryMovement[]
+  createdSales       Sale[]
+  cashClosings       CashClosing[]
+  commissionPayments CommissionPayment[]
+  salePayments       SalePayment[]
+  cashExpenses       CashExpense[]
+}
+
+model Cashier {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id])
+  name              String
+  commissionPerSale Float    @default(0)
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model CashClosing {
+  id              String   @id @default(cuid())
+  cashierUserId   String
+  cashier         User     @relation(fields: [cashierUserId], references: [id])
+  closedAt        DateTime @default(now())
+  saleCount       Int
+  totalUSD        Float
+  totalByMethod   Json
+  commissionTotal Float
+  expenseTotal    Float    @default(0)
+
+  sales    Sale[]
+  expenses CashExpense[]
+}
+
+/// Gasto o inversión que se paga con el dinero de esta misma caja — baja el
+/// saldo esperado del método de pago elegido en el cierre de caja.
+model CashExpense {
+  id            String        @id @default(cuid())
+  createdAt     DateTime      @default(now())
+  type          ExpenseType
+  description   String
+  paymentMethod PaymentMethod
+  amountUSD     Float
+  amountVES     Float?
+  exchangeRate  Float?
+  receiptUrl    String?
+  cashierUserId String
+  cashier       User          @relation(fields: [cashierUserId], references: [id])
+  cashClosingId String?
+  cashClosing   CashClosing?  @relation(fields: [cashClosingId], references: [id])
+
+  @@index([cashierUserId])
+}
+
+/// Vendedor de piso que atiende al cliente, distinto del cajero que
+/// registra la venta en el sistema. Gana una comisión fija por producto
+/// vendido (no inicia sesión, es solo para llevar el control).
+model Seller {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  sales              Sale[]
+  commissionPayments SellerCommissionPayment[]
+}
+
+model SellerCommissionPayment {
+  id       String   @id @default(cuid())
+  sellerId String
+  seller   Seller   @relation(fields: [sellerId], references: [id])
+  month    String
+  amount   Float
+  paidAt   DateTime @default(now())
+
+  @@unique([sellerId, month])
+}
+
+model CommissionPayment {
+  id            String   @id @default(cuid())
+  cashierUserId String
+  cashier       User     @relation(fields: [cashierUserId], references: [id])
+  month         String
+  amount        Float
+  paidAt        DateTime @default(now())
+
+  @@unique([cashierUserId, month])
+}
+
+model Ally {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id])
+  businessName String
+  contactName  String
+  phone        String?
+  city         String?
+  notes        String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  location        Location?
+  sales           Sale[]
+  ledgerEntries   LedgerEntry[]
+  supportRequests SupportRequest[]
+}
+
+model Location {
+  id        String       @id @default(cuid())
+  name      String
+  type      LocationType
+  address   String?
+  allyId    String?      @unique
+  ally      Ally?        @relation(fields: [allyId], references: [id])
+  createdAt DateTime     @default(now())
+
+  inventoryItems InventoryItem[]
+  sales          Sale[]
+}
+
+model Collection {
+  id              String    @id @default(cuid())
+  name            String    @unique
+  upcoming        Boolean   @default(false)
+  visibleToAllies Boolean   @default(true)
+  launchNote      String?
+  imageUrl        String?
+  createdAt       DateTime  @default(now())
+  products        Product[]
+}
+
+model Product {
+  id                String      @id @default(cuid())
+  sku               String      @unique
+  barcode           String?     @unique
+  name              String
+  size              String?
+  description       String?
+  imageUrl          String?
+  price             Float
+  cost              Float       @default(0)
+  manufacturingCost Float       @default(0)
+  minStock          Int         @default(2)
+  active            Boolean     @default(true)
+  /// Servicio adicional sin inventario (ej. grabado láser): se vende en
+  /// las cajas pero nunca descuenta ni requiere stock.
+  isService         Boolean     @default(false)
+  collectionId      String?
+  collection        Collection? @relation(fields: [collectionId], references: [id])
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  inventoryItems InventoryItem[]
+  sales          Sale[]
+}
+
+model InventoryItem {
+  id              String          @id @default(cuid())
+  productId       String
+  product         Product         @relation(fields: [productId], references: [id])
+  locationId      String
+  location        Location        @relation(fields: [locationId], references: [id])
+  quantity        Int             @default(0)
+  acquisitionType AcquisitionType @default(PURCHASE)
+  unitCost        Float           @default(0)
+  updatedAt       DateTime        @updatedAt
+  createdAt       DateTime        @default(now())
+
+  movements InventoryMovement[]
+
+  @@unique([productId, locationId])
+}
+
+model InventoryMovement {
+  id              String        @id @default(cuid())
+  inventoryItemId String
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  type            MovementType
+  quantityDelta   Int
+  note            String?
+  createdByUserId String?
+  createdBy       User?         @relation(fields: [createdByUserId], references: [id])
+  createdAt       DateTime      @default(now())
+  reversedAt      DateTime?
+  saleId          String?       @unique
+  sale            Sale?         @relation(fields: [saleId], references: [id])
+}
+
+model Sale {
+  id                 String             @id @default(cuid())
+  allyId             String?
+  ally               Ally?              @relation(fields: [allyId], references: [id])
+  locationId         String
+  location           Location           @relation(fields: [locationId], references: [id])
+  productId          String
+  product            Product            @relation(fields: [productId], references: [id])
+  quantity           Int
+  unitPrice          Float
+  unitCost           Float              @default(0)
+  /// Pedido hecho por la página web (Cueroswears.com), aunque el stock se
+  /// descuente del punto físico — es solo una etiqueta para reportes.
+  isOnlineSale       Boolean            @default(false)
+  paymentMethod      PaymentMethod?
+  commissionEligible Boolean            @default(false)
+  commissionAmount   Float              @default(0)
+  sellerId           String?
+  seller             Seller?            @relation(fields: [sellerId], references: [id])
+  sellerCommission   Float              @default(0)
+  createdByUserId    String?
+  createdBy          User?              @relation(fields: [createdByUserId], references: [id])
+  cashClosingId      String?
+  cashClosing        CashClosing?       @relation(fields: [cashClosingId], references: [id])
+  saleDate           DateTime           @default(now())
+  note               String?
+  createdAt          DateTime           @default(now())
+  groupId            String?
+  movement           InventoryMovement?
+
+  @@index([groupId])
+}
+
+/// Un pago de una venta (o de un grupo de ventas de un mismo cobro, cuando
+/// el cliente paga con más de un método). "amountVES" y "exchangeRate" solo
+/// se usan cuando method = BOLIVARES.
+model SalePayment {
+  id              String        @id @default(cuid())
+  saleGroupId     String
+  method          PaymentMethod
+  amountUSD       Float
+  amountVES       Float?
+  exchangeRate    Float?
+  bolivarType     BolivarPaymentType?
+  createdByUserId String?
+  createdBy       User?         @relation(fields: [createdByUserId], references: [id])
+  createdAt       DateTime      @default(now())
+
+  @@index([saleGroupId])
+}
+
+/// Fila única (id fijo "singleton") con la tasa del bolívar frente al dólar
+/// que usan las cajas para convertir pagos en bolívares. Si "manualRate" está
+/// definido, tiene prioridad sobre la tasa BCV obtenida automáticamente.
+model ExchangeRate {
+  id           String    @id
+  manualRate   Float?
+  bcvRate      Float?
+  bcvFetchedAt DateTime?
+  updatedAt    DateTime  @updatedAt
+}
+
+model LedgerEntry {
+  id          String     @id @default(cuid())
+  allyId      String
+  ally        Ally       @relation(fields: [allyId], references: [id])
+  type        LedgerType
+  amount      Float
+  description String?
+  proofUrl    String?
+  createdAt   DateTime   @default(now())
+}
+
+model SupportRequest {
+  id        String        @id @default(cuid())
+  allyId    String
+  ally      Ally          @relation(fields: [allyId], references: [id])
+  type      SupportType
+  message   String
+  status    SupportStatus @default(PENDIENTE)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+model NotificationLog {
+  id        String              @id @default(cuid())
+  channel   NotificationChannel
+  event     String
+  recipient String
+  message   String
+  status    NotificationStatus
+  error     String?
+  createdAt DateTime            @default(now())
+}
+
+/// Caja de granizados (Club Wears) — módulo aparte, no toca el inventario
+/// ni los productos del resto del sistema. Usa la misma sesión/roles.
+model GranizadoSale {
+  id              String    @id @default(cuid())
+  createdAt       DateTime  @default(now())
+  cashierUserId   String
+  cashierName     String
+  tasa            Float
+  totalUSD        Float
+  totalVES        Float
+  changeCurrency  String?
+  changeAmount    Float?
+  changeAmountUSD Float?
+  voided          Boolean   @default(false)
+  voidReason      String?
+  voidedByUserId  String?
+  voidedAt        DateTime?
+
+  items    GranizadoSaleItem[]
+  payments GranizadoPayment[]
+
+  @@index([createdAt])
+}
+
+model GranizadoSaleItem {
+  id         String            @id @default(cuid())
+  saleId     String
+  sale       GranizadoSale     @relation(fields: [saleId], references: [id])
+  productKey String
+  category   GranizadoCategory
+  name       String
+  sabor      String?
+  sizeLabel  String?
+  oz         Int?
+  toppings   String[]
+  quantity   Int
+  unitPrice  Float
+  reference  String?
+  /// Para regalos/canjes (categoría PROMO): si en vez del granizado normal
+  /// se entregó un cóctel de la Carta After.
+  hasAlcohol Boolean           @default(false)
+
+  @@index([saleId])
+}
+
+model GranizadoPayment {
+  id        String                 @id @default(cuid())
+  saleId    String
+  sale      GranizadoSale          @relation(fields: [saleId], references: [id])
+  method    GranizadoPaymentMethod
+  amount    Float
+  amountUSD Float
+  reference String?
+
+  @@index([saleId])
+}
+
+model GranizadoClosing {
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  dayStart       DateTime
+  cashierUserId  String?
+  cashierLabel   String
+  closedByUserId String
+  saleCount      Int
+  totalUSD       Float
+  expected       Json
+  counted        Json
+  balances       Boolean
+  notes          String?
+
+  @@index([dayStart])
+}
+
+/// Gasto o inversión que se paga con el dinero de la caja de granizados —
+/// baja el saldo esperado del método de pago elegido en el cierre de caja.
+model GranizadoExpense {
+  id            String                 @id @default(cuid())
+  createdAt     DateTime               @default(now())
+  type          ExpenseType
+  description   String
+  paymentMethod GranizadoPaymentMethod
+  amountUSD     Float
+  amountVES     Float?
+  exchangeRate  Float?
+  receiptUrl    String?
+  cashierUserId String
+  cashierName   String
+
+  @@index([createdAt])
+}
+
+/// Bebida comprada (ej. Polar, refrescos) que se vende suelta en la caja de
+/// granizados con inventario propio — a diferencia del menú de granizados,
+/// que no tiene stock real.
+model GranizadoDrink {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  price     Float
+  quantity  Int      @default(0)
+  minStock  Int      @default(6)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  movements GranizadoDrinkMovement[]
+}
+
+/// Historial de entradas, ventas y ajustes de stock de una bebida.
+model GranizadoDrinkMovement {
+  id              String       @id @default(cuid())
+  drinkId         String
+  drink           GranizadoDrink @relation(fields: [drinkId], references: [id])
+  type            MovementType
+  quantityDelta   Int
+  note            String?
+  createdByUserId String?
+  createdAt       DateTime     @default(now())
+
+  @@index([drinkId])
+}
