@@ -7,7 +7,8 @@ import {
   PAYMENT_METHOD_BY_KEY,
   SABORES,
   AFTER_SABORES,
-  TOPPING_GROUPS,
+  TOPPINGS,
+  TOPPING_PRICE_FLAT,
   SIZES,
   sizesFor,
   unitPriceFor,
@@ -203,6 +204,10 @@ export default function SaleBuilder({
     const b = builder;
     if ((b.item.kind === "gratis" || b.item.kind === "canje") && !b.sabor) {
       setBuilder({ ...b, error: "Elige el sabor." });
+      return;
+    }
+    if (b.item.kind === "after" && b.item.liquorOptions && !b.sabor) {
+      setBuilder({ ...b, error: "Elige el licor." });
       return;
     }
     if (b.item.kind === "gratis" && !b.reference.trim()) {
@@ -500,6 +505,19 @@ export default function SaleBuilder({
             </>
           )}
 
+          {builder.item.kind === "after" && builder.item.liquorOptions && (
+            <>
+              <p className="mb-1.5 mt-3 text-sm font-semibold text-wears-espresso/70">Licor</p>
+              <div className="flex flex-wrap gap-2">
+                {builder.item.liquorOptions.map((opt) => (
+                  <Chip key={opt} active={builder.sabor === opt} onClick={() => setBuilder({ ...builder, sabor: opt, error: "" })}>
+                    {opt}
+                  </Chip>
+                ))}
+              </div>
+            </>
+          )}
+
           {builder.sizes && builder.sizes.length > 1 && (
             <>
               <p className="mb-1.5 mt-3 text-sm font-semibold text-wears-espresso/70">Tamaño</p>
@@ -523,33 +541,28 @@ export default function SaleBuilder({
             </>
           )}
 
-          {TOPPING_GROUPS.map((g) => (
-            <div key={g.group}>
-              <p className="mb-1.5 mt-3 text-sm font-semibold text-wears-espresso/70">
-                Toppings {g.group.toLowerCase()} · {formatUSD(g.price)}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {g.items.map((t) => {
-                  const active = builder.toppings.includes(t);
-                  return (
-                    <Chip
-                      key={t}
-                      active={active}
-                      onClick={() =>
-                        setBuilder({
-                          ...builder,
-                          toppings: active ? builder.toppings.filter((x) => x !== t) : [...builder.toppings, t],
-                        })
-                      }
-                    >
-                      {t}
-                    </Chip>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-          <p className="mt-2 text-xs text-wears-espresso/50">Con 3 toppings se aplica solo el pase libre de $1,50.</p>
+          <p className="mb-1.5 mt-3 text-sm font-semibold text-wears-espresso/70">
+            Toppings extra · {formatUSD(TOPPING_PRICE_FLAT)} c/u
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {TOPPINGS.map((t) => {
+              const active = builder.toppings.includes(t);
+              return (
+                <Chip
+                  key={t}
+                  active={active}
+                  onClick={() =>
+                    setBuilder({
+                      ...builder,
+                      toppings: active ? builder.toppings.filter((x) => x !== t) : [...builder.toppings, t],
+                    })
+                  }
+                >
+                  {t}
+                </Chip>
+              );
+            })}
+          </div>
 
           {builder.item.kind === "gratis" && (
             <>

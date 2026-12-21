@@ -19,18 +19,39 @@ export const AFTER_SIZES: SizeOption[] = [
   { key: "a16", name: "16 oz", oz: 16, price: 4.99 },
 ];
 
-export const SABORES = ["Fresa", "Parchita", "Tamarindo", "Cocada", "Café frappé"];
+export const SABORES = ["Parchita", "Fresa", "Piña colada", "Tamarindo", "Café Wears", "Toddy"];
 
-export type ToppingGroup = { group: string; price: number; items: string[] };
+/** Descripción de cada sabor, como aparece en la carta TV. "Toddy" es el sabor de temporada actual — para cambiarlo, edita SABORES y esta lista en este mismo archivo. */
+const SABOR_DESCRIPTIONS: Record<string, string> = {
+  Parchita: "Granizado de parchita, mango y borde de chamoy con tajín",
+  Fresa: "Granizado de fresa, fresa, sirope de fresa y leche condensada",
+  "Piña colada": "Granizado de piña colada, piña y coco rallado",
+  Tamarindo: "Granizado de tamarindo, limón y borde de chamoy con tajín",
+  "Café Wears": "Granizado de café, crema chantilly y leche condensada",
+  Toddy: "Granizado de Toddy con Oreo triturado (sabor de temporada)",
+};
 
-export const TOPPING_GROUPS: ToppingGroup[] = [
-  { group: "Básicos", price: 0.5, items: ["Chamoy", "Tajín", "Leche condensada"] },
-  { group: "Frutas", price: 0.75, items: ["Fresa", "Uva", "Mango", "Arándanos", "Coco", "Piña"] },
-  { group: "Premium", price: 1, items: ["Perlas explosivas", "Crema chantilly"] },
+export const TOPPING_PRICE_FLAT = 0.5;
+
+export const TOPPINGS: string[] = [
+  "Chamoy",
+  "Tajín",
+  "Leche condensada",
+  "Sirope de fresa",
+  "Fresa",
+  "Uva",
+  "Mango",
+  "Arándanos",
+  "Piña",
+  "Coco rallado",
+  "Oreo triturado",
+  "Perlas explosivas",
+  "Crema chantilly",
 ];
 
-export const TOPPING_PRICE: Record<string, number> = {};
-for (const g of TOPPING_GROUPS) for (const item of g.items) TOPPING_PRICE[item] = g.price;
+export const TOPPING_PRICE: Record<string, number> = Object.fromEntries(
+  TOPPINGS.map((t) => [t, TOPPING_PRICE_FLAT])
+);
 
 export type ProductKind = "size" | "firma" | "fixed" | "after" | "gratis" | "canje";
 
@@ -43,6 +64,8 @@ export type MenuItem = {
   sabor?: string;
   fixedPrice?: number;
   fixedOz?: number;
+  /** Solo "after": marcas de licor que debe elegir el cajero (sirve para controlar el inventario de botellas). */
+  liquorOptions?: string[];
 };
 
 export type MenuCategoryDef = {
@@ -63,70 +86,10 @@ export const MENU: MenuCategoryDef[] = [
       id: "s-" + s,
       category: "SABOR",
       name: s,
-      description: "Desde $0,99",
+      description: SABOR_DESCRIPTIONS[s] ?? "Desde $0,99",
       kind: "size",
       sabor: s,
     })),
-  },
-  {
-    id: "FIRMA",
-    label: "Firmas de la casa",
-    note: "+$1 al precio del tamaño",
-    items: [
-      {
-        id: "f-nau",
-        category: "FIRMA",
-        name: "Náutico",
-        description: "Parchita y mango, borde de chamoy y tajín",
-        kind: "firma",
-      },
-      {
-        id: "f-cal",
-        category: "FIRMA",
-        name: "Cala",
-        description: "Fresa y cocada con leche condensada",
-        kind: "firma",
-      },
-      {
-        id: "f-clu",
-        category: "FIRMA",
-        name: "Club",
-        description: "Tamarindo y fresa con uva y arándanos",
-        kind: "firma",
-      },
-      {
-        id: "f-bar",
-        category: "FIRMA",
-        name: "Barco Wears",
-        description: "Cocada y parchita con piña y coco rallado",
-        kind: "firma",
-      },
-    ],
-  },
-  {
-    id: "ESPECIAL",
-    label: "Especiales",
-    note: "16 oz · $3,99",
-    items: [
-      {
-        id: "e-caf",
-        category: "ESPECIAL",
-        name: "Café Wears",
-        description: "Café frappé, crema chantilly y leche condensada",
-        kind: "fixed",
-        fixedPrice: 3.99,
-        fixedOz: 16,
-      },
-      {
-        id: "e-mar",
-        category: "ESPECIAL",
-        name: "Margarita de parchita",
-        description: "Borde de tajín (sin alcohol)",
-        kind: "fixed",
-        fixedPrice: 3.99,
-        fixedOz: 16,
-      },
-    ],
   },
   {
     id: "AFTER",
@@ -134,34 +97,42 @@ export const MENU: MenuCategoryDef[] = [
     note: "12 oz $3,99 · 16 oz $4,99 · solo mayores de 18",
     night: true,
     items: [
-      { id: "a-coc", category: "AFTER", name: "Coco Loco", description: "Cocada con ron", kind: "after" },
       {
-        id: "a-mar",
+        id: "a-san",
         category: "AFTER",
-        name: "Margarita de parchita",
-        description: "Tequila y parchita, borde de tajín",
+        name: "Sangría Wears",
+        description: "Granizado de Sangría Caroreña con uvas y arándanos",
+        kind: "after",
+      },
+      {
+        id: "a-pin",
+        category: "AFTER",
+        name: "Piña Pirata",
+        description: "Granizado de piña colada con ron",
+        kind: "after",
+        liquorOptions: ["Ron Cacique", "Ron Santa Teresa"],
+      },
+      {
+        id: "a-tro",
+        category: "AFTER",
+        name: "Margarita Tropical",
+        description: "Granizado de parchita con tequila José Cuervo, borde de chamoy y tajín",
         kind: "after",
       },
       {
         id: "a-tam",
         category: "AFTER",
         name: "Tamarindo Bravo",
-        description: "Tamarindo con vodka, chamoy y tajín",
+        description: "Granizado de tamarindo con vodka Smirnoff, borde de chamoy y tajín",
         kind: "after",
       },
       {
         id: "a-car",
         category: "AFTER",
-        name: "Carajillo Wears",
-        description: "Café frappé con whisky",
+        name: "Carajillo VIP",
+        description: "Granizado de café con whisky",
         kind: "after",
-      },
-      {
-        id: "a-san",
-        category: "AFTER",
-        name: "Sangría Caroreña",
-        description: "Con fresa, uva, mango, arándanos y piña",
-        kind: "after",
+        liquorOptions: ["Whisky Old Parr", "Whisky Buchanan's"],
       },
     ],
   },
@@ -230,20 +201,9 @@ export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-/**
- * Pase libre: ordena los toppings elegidos de mayor a menor precio y los
- * toma en grupos de 3; cada grupo completo cuesta min($1,50, suma del
- * grupo). Los que sobran (1 o 2) se cobran a su precio normal.
- */
+/** Cada topping se cobra simple a $0,50, sin descuentos. */
 export function toppingsCost(toppings: string[]): number {
-  const prices = toppings.map((t) => TOPPING_PRICE[t] ?? 0).sort((a, b) => b - a);
-  let cost = 0;
-  for (let i = 0; i < prices.length; i += 3) {
-    const chunk = prices.slice(i, i + 3);
-    const sum = chunk.reduce((a, b) => a + b, 0);
-    cost += chunk.length === 3 ? Math.min(1.5, sum) : sum;
-  }
-  return round2(cost);
+  return round2(toppings.reduce((s, t) => s + (TOPPING_PRICE[t] ?? 0), 0));
 }
 
 /** Precio base del producto (sin toppings): sabor = tamaño, firma = tamaño + 1, especial/after fijo, promos $0. */

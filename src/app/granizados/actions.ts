@@ -152,6 +152,11 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
         return { error: `Elige el sabor de ${item.name}.` };
       }
       sabor = line.sabor;
+    } else if (item.kind === "after" && item.liquorOptions) {
+      if (!item.liquorOptions.includes(line.sabor)) {
+        return { error: `Elige el licor de ${item.name}.` };
+      }
+      sabor = line.sabor;
     }
     if (item.kind === "gratis" && !line.reference.trim()) {
       return { error: "Anota qué producto Wears compró el cliente (regalo)." };

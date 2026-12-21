@@ -1,16 +1,13 @@
 import { requireAdminOrCashier } from "@/lib/auth";
-import { SIZES, AFTER_SIZES, TOPPING_GROUPS, formatUSD } from "../menu";
+import { SIZES, AFTER_SIZES, TOPPING_PRICE_FLAT, formatUSD } from "../menu";
 
 export default async function GranizadosAjustesPage() {
   await requireAdminOrCashier();
 
   const rows: { label: string; value: string }[] = [
     ...SIZES.map((s) => ({ label: `${s.name} ${s.oz} oz`, value: formatUSD(s.price) })),
-    { label: "Firmas de la casa", value: "+ " + formatUSD(1) + " sobre el tamaño" },
-    { label: "Especiales (16 oz)", value: formatUSD(3.99) },
     ...AFTER_SIZES.map((s) => ({ label: `Carta After ${s.name}`, value: formatUSD(s.price) })),
-    ...TOPPING_GROUPS.map((g) => ({ label: `Toppings ${g.group.toLowerCase()}`, value: formatUSD(g.price) })),
-    { label: "Pase libre (3 toppings)", value: formatUSD(1.5) },
+    { label: "Toppings extra (cada uno)", value: formatUSD(TOPPING_PRICE_FLAT) },
   ];
 
   return (
