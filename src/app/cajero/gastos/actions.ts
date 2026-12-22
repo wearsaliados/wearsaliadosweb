@@ -15,7 +15,8 @@ const expenseSchema = z.object({
   type: z.enum(["GASTO", "INVERSION"]),
   description: z.string().trim().min(2, "Escribe una descripción"),
   paymentMethod: z.enum(["EFECTIVO", "BOLIVARES", "USDT", "BANESCO_PANAMA"]),
-  amountUSD: z.coerce.number().positive("El monto debe ser mayor a 0"),
+  /** En la moneda del método elegido: bolívares si paymentMethod es BOLIVARES, dólares en los demás. */
+  amount: z.coerce.number().positive("El monto debe ser mayor a 0"),
 });
 
 /** Registra un gasto o inversión pagado con el dinero de esta caja. */
@@ -28,13 +29,14 @@ export async function registerCashExpense(
     type: formData.get("type"),
     description: formData.get("description"),
     paymentMethod: formData.get("paymentMethod"),
-    amountUSD: formData.get("amountUSD"),
+    amount: formData.get("amount"),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
-  const { type, description, paymentMethod, amountUSD } = parsed.data;
+  const { type, description, paymentMethod, amount } = parsed.data;
 
+  let amountUSD: number;
   let amountVES: number | null = null;
   let exchangeRate: number | null = null;
   if (paymentMethod === "BOLIVARES") {
@@ -46,7 +48,10 @@ export async function registerCashExpense(
       };
     }
     exchangeRate = effective.rate;
-    amountVES = Math.round(amountUSD * effective.rate * 100) / 100;
+    amountVES = Math.round(amount * 100) / 100;
+    amountUSD = Math.round((amount / effective.rate) * 100) / 100;
+  } else {
+    amountUSD = amount;
   }
 
   let receiptUrl: string | null = null;

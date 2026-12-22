@@ -24,7 +24,8 @@ const expenseSchema = z.object({
     "USDT",
     "BANESCO_PANAMA",
   ]),
-  amountUSD: z.coerce.number().positive("El monto debe ser mayor a 0"),
+  /** En la moneda del método elegido: bolívares si es un método VES, dólares en los demás. */
+  amount: z.coerce.number().positive("El monto debe ser mayor a 0"),
 });
 
 /** Registra un gasto o inversión pagado con el dinero de la caja de granizados. */
@@ -37,14 +38,15 @@ export async function registerGranizadoExpense(
     type: formData.get("type"),
     description: formData.get("description"),
     paymentMethod: formData.get("paymentMethod"),
-    amountUSD: formData.get("amountUSD"),
+    amount: formData.get("amount"),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
-  const { type, description, paymentMethod, amountUSD } = parsed.data;
+  const { type, description, paymentMethod, amount } = parsed.data;
   const methodDef = PAYMENT_METHOD_BY_KEY[paymentMethod as PaymentMethodCode];
 
+  let amountUSD: number;
   let amountVES: number | null = null;
   let exchangeRate: number | null = null;
   if (methodDef.currency === "VES") {
@@ -56,7 +58,10 @@ export async function registerGranizadoExpense(
       };
     }
     exchangeRate = effective.rate;
-    amountVES = round2(amountUSD * effective.rate);
+    amountVES = round2(amount);
+    amountUSD = round2(amount / effective.rate);
+  } else {
+    amountUSD = amount;
   }
 
   let receiptUrl: string | null = null;

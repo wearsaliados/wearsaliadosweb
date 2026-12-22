@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { registerCashExpense, type FormState } from "./actions";
-import { formatVES } from "@/lib/inventory";
+import { formatUSD } from "@/lib/inventory";
 
 const initialState: FormState = {};
 
@@ -26,6 +26,7 @@ export default function ExpenseForm({ effectiveRate }: { effectiveRate: number |
   }, [state.success]);
 
   const amountNumber = Number(amount) || 0;
+  const isBolivares = paymentMethod === "BOLIVARES";
 
   return (
     <form ref={formRef} action={formAction} className="flex flex-col gap-3">
@@ -65,9 +66,9 @@ export default function ExpenseForm({ effectiveRate }: { effectiveRate: number |
 
       <div className="flex items-center gap-2">
         <div className="flex flex-1 items-center gap-1">
-          <span className="text-sm text-wears-espresso/60">$</span>
+          <span className="text-sm text-wears-espresso/60">{isBolivares ? "Bs" : "$"}</span>
           <input
-            name="amountUSD"
+            name="amount"
             type="number"
             step="0.01"
             min={0}
@@ -78,9 +79,9 @@ export default function ExpenseForm({ effectiveRate }: { effectiveRate: number |
             className="w-full rounded-lg border border-wears-tan/30 px-3 py-2 text-sm"
           />
         </div>
-        {paymentMethod === "BOLIVARES" && effectiveRate && amountNumber > 0 && (
+        {isBolivares && effectiveRate && amountNumber > 0 && (
           <span className="text-xs text-wears-espresso/60">
-            ≈ {formatVES(amountNumber * effectiveRate)} (tasa {effectiveRate.toFixed(2)})
+            ≈ {formatUSD(amountNumber / effectiveRate)} (tasa {effectiveRate.toFixed(2)})
           </span>
         )}
       </div>

@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { registerGranizadoExpense, type FormState } from "./actions";
-import { PAYMENT_METHODS, PAYMENT_METHOD_BY_KEY, formatVES, type PaymentMethodCode } from "../menu";
+import { PAYMENT_METHODS, PAYMENT_METHOD_BY_KEY, formatUSD, type PaymentMethodCode } from "../menu";
 
 const initialState: FormState = {};
 
@@ -26,7 +26,8 @@ export default function ExpenseForm({ effectiveRate }: { effectiveRate: number |
   }, [state.success]);
 
   const amountNumber = Number(amount) || 0;
-  const needsRate = PAYMENT_METHOD_BY_KEY[paymentMethod].currency === "VES";
+  const isVES = PAYMENT_METHOD_BY_KEY[paymentMethod].currency === "VES";
+  const needsRate = isVES;
 
   return (
     <form ref={formRef} action={formAction} className="flex flex-col gap-3">
@@ -66,9 +67,9 @@ export default function ExpenseForm({ effectiveRate }: { effectiveRate: number |
 
       <div className="flex items-center gap-2">
         <div className="flex flex-1 items-center gap-1">
-          <span className="text-sm text-wears-espresso/60">$</span>
+          <span className="text-sm text-wears-espresso/60">{isVES ? "Bs" : "$"}</span>
           <input
-            name="amountUSD"
+            name="amount"
             type="number"
             step="0.01"
             min={0}
@@ -79,9 +80,9 @@ export default function ExpenseForm({ effectiveRate }: { effectiveRate: number |
             className="w-full rounded-lg border border-wears-tan/30 px-3 py-2 text-sm"
           />
         </div>
-        {needsRate && effectiveRate && amountNumber > 0 && (
+        {isVES && effectiveRate && amountNumber > 0 && (
           <span className="text-xs text-wears-espresso/60">
-            ≈ {formatVES(amountNumber * effectiveRate)} (tasa {effectiveRate.toFixed(2)})
+            ≈ {formatUSD(amountNumber / effectiveRate)} (tasa {effectiveRate.toFixed(2)})
           </span>
         )}
       </div>
