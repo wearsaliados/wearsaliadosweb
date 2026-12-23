@@ -7,7 +7,7 @@ import SellerForm from "./seller-form";
 export default async function VendedoresPage() {
   await requireAdmin();
 
-  const { rows, totalToday, totalPending } = await getSellerCommissionSummary();
+  const { rows, totalPending } = await getSellerCommissionSummary();
 
   return (
     <div className="flex flex-col gap-8">
@@ -21,17 +21,8 @@ export default async function VendedoresPage() {
       </div>
 
       <section className="rounded-xl border border-wears-gold/40 bg-white p-5 shadow-sm">
-        <h2 className="mb-3 font-semibold text-wears-black">Comisiones de todos los vendedores</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border border-wears-tan/30 p-3">
-            <p className="text-xs text-wears-espresso/60">Comisión de hoy</p>
-            <p className="text-lg font-semibold text-emerald-600">{formatUSD(totalToday)}</p>
-          </div>
-          <div className="rounded-lg border border-wears-tan/30 p-3">
-            <p className="text-xs text-wears-espresso/60">Pendiente de pago (todos los meses)</p>
-            <p className="text-lg font-semibold text-amber-700">{formatUSD(totalPending)}</p>
-          </div>
-        </div>
+        <h2 className="mb-1 font-semibold text-wears-black">Pendiente de pago (todos los vendedores)</h2>
+        <p className="text-2xl font-bold text-amber-700">{formatUSD(totalPending)}</p>
       </section>
 
       <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
@@ -61,10 +52,9 @@ export default async function VendedoresPage() {
                 </span>
               </div>
               <p className="mt-1 text-xs text-wears-espresso/60">{s.count} productos vendidos</p>
-              <div className="mt-2 flex justify-between text-xs">
-                <span className="text-wears-espresso/70">Hoy: {formatUSD(s.today)}</span>
-                <span className="font-medium text-amber-700">Pendiente: {formatUSD(s.pending)}</span>
-              </div>
+              <p className="mt-2 text-sm font-medium text-amber-700">
+                Pendiente de pago: {formatUSD(s.pending)}
+              </p>
             </Link>
           ))}
           {rows.length === 0 && (

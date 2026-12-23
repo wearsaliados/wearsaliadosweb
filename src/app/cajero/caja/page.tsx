@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { formatUSD, formatVES, formatDateTime, venezuelaMonthKey, formatMonthKey } from "@/lib/inventory";
 import { getPaymentBreakdown } from "@/lib/sale-payments";
 import { getSellerCommissionSummary } from "@/lib/seller-commissions";
+import SellerCommissionsSummary from "@/components/seller-commissions-summary";
 import CloseRegisterButton from "./close-register-button";
 
 const PAYMENT_METHOD_LABEL: Record<string, string> = {
@@ -273,53 +274,7 @@ export default async function CajeroCajaPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
-        <h2 className="mb-1 font-semibold text-wears-black">Comisiones de vendedores</h2>
-        <p className="mb-3 text-sm text-wears-espresso/60">
-          $1 de comisión por producto vendido, cuando una venta se marca con el vendedor que
-          atendió al cliente.
-        </p>
-        <div className="mb-4 grid grid-cols-2 gap-3">
-          <div className="rounded-lg border border-wears-tan/30 p-3">
-            <p className="text-xs text-wears-espresso/60">Comisión de hoy (todos)</p>
-            <p className="text-lg font-semibold text-emerald-600">{formatUSD(sellerSummary.totalToday)}</p>
-          </div>
-          <div className="rounded-lg border border-wears-tan/30 p-3">
-            <p className="text-xs text-wears-espresso/60">Pendiente de pago (todos)</p>
-            <p className="text-lg font-semibold text-amber-700">{formatUSD(sellerSummary.totalPending)}</p>
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-wears-tan/20 text-left text-wears-espresso/60">
-                <th className="py-2 pr-4">Vendedor</th>
-                <th className="py-2 pr-4">Hoy</th>
-                <th className="py-2 pr-4">Pendiente de pago</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sellerSummary.rows.map((r) => (
-                <tr key={r.id} className="border-b border-wears-tan/10">
-                  <td className="py-2 pr-4">
-                    {r.name}
-                    {!r.active && <span className="ml-1 text-xs text-wears-espresso/40">(inactivo)</span>}
-                  </td>
-                  <td className="py-2 pr-4 text-emerald-600">{formatUSD(r.today)}</td>
-                  <td className="py-2 pr-4 text-amber-700">{formatUSD(r.pending)}</td>
-                </tr>
-              ))}
-              {sellerSummary.rows.length === 0 && (
-                <tr>
-                  <td colSpan={3} className="py-4 text-center text-wears-espresso/50">
-                    Aún no hay vendedores registrados.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <SellerCommissionsSummary summary={sellerSummary} />
 
       <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
         <h2 className="mb-3 font-semibold text-wears-black">
