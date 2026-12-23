@@ -62,29 +62,16 @@ export async function updateSellerOpeningBalance(
   return { success: "Saldo pendiente actualizado" };
 }
 
-const markPaidSchema = z.object({
-  month: z.string().min(1),
-  amount: z.coerce.number().min(0),
-});
-
-/** Marca la comisión de un mes como pagada a un vendedor. */
-export async function markSellerCommissionPaid(
-  sellerId: string,
-  _prev: FormState,
-  formData: FormData
-): Promise<FormState> {
+/** Marca como pagado todo lo pendiente de un vendedor: reinicia su saldo en $0 y cuenta desde ahora. */
+export async function markSellerFullyPaid(sellerId: string) {
   await requireAdmin();
-  const parsed = markPaidSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
-  }
-
-  await prisma.sellerCommissionPayment.upsert({
-    where: { sellerId_month: { sellerId, month: parsed.data.month } },
-    update: { amount: parsed.data.amount, paidAt: new Date() },
-    create: { sellerId, month: parsed.data.month, amount: parsed.data.amount },
+  await prisma.seller.update({
+    where: { id: sellerId },
+    data: { openingBalance: 0, pendingSince: new Date() },
   });
 
   revalidatePath(`/admin/vendedores/${sellerId}`);
-  return { success: "Comisión marcada como pagada" };
+  revalidatePath("/admin/vendedores");
+  revalidatePath("/cajero/caja");
+  revalidatePath("/cajero");
 }

@@ -180,6 +180,9 @@ model Seller {
   /// arrancar el control en el sistema). Se suma a lo que quede sin pagar
   /// de las ventas marcadas con comisión.
   openingBalance Float @default(0)
+  /// Las ventas con comisión de antes de esta fecha se consideran ya
+  /// saldadas; lo pendiente de pago solo cuenta lo marcado desde aquí.
+  pendingSince DateTime @default(now())
 
   sales              Sale[]
   commissionPayments SellerCommissionPayment[]
