@@ -105,7 +105,7 @@ export async function reassignSaleSeller(
   await prisma.sale.update({
     where: { id: saleId },
     data: newSellerId
-      ? { sellerId: newSellerId }
+      ? { sellerId: newSellerId, sellerCommission: sale.quantity * 1 } // $1 por unidad
       : { sellerId: null, sellerCommission: 0 },
   });
 

@@ -1,13 +1,27 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
-import { formatUSD } from "@/lib/inventory";
+import { prisma } from "@/lib/prisma";
+import { formatUSD, formatDateTime, startOfVenezuelaDay } from "@/lib/inventory";
 import { getSellerCommissionSummary } from "@/lib/seller-commissions";
 import SellerForm from "./seller-form";
+import ReassignSaleForm from "./[id]/reassign-sale-form";
 
 export default async function VendedoresPage() {
   await requireAdmin();
 
-  const { rows, totalPending } = await getSellerCommissionSummary();
+  const [{ rows, totalPending }, unassignedSales, activeSellers] = await Promise.all([
+    getSellerCommissionSummary(),
+    prisma.sale.findMany({
+      where: {
+        sellerId: null,
+        allyId: null,
+        saleDate: { gte: startOfVenezuelaDay() },
+      },
+      include: { product: true, location: true },
+      orderBy: { saleDate: "desc" },
+    }),
+    prisma.seller.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+  ]);
 
   return (
     <div className="flex flex-col gap-8">
@@ -24,6 +38,44 @@ export default async function VendedoresPage() {
         <h2 className="mb-1 font-semibold text-wears-black">Pendiente de pago (todos los vendedores)</h2>
         <p className="text-2xl font-bold text-amber-700">{formatUSD(totalPending)}</p>
       </section>
+
+      {unassignedSales.length > 0 && (
+        <section className="rounded-xl border border-amber-300 bg-amber-50/40 p-5 shadow-sm">
+          <h2 className="mb-1 font-semibold text-wears-black">
+            Ventas de hoy sin vendedor marcado ({unassignedSales.length})
+          </h2>
+          <p className="mb-3 text-xs text-wears-espresso/60">
+            Al cajero se le pudo haber olvidado marcar la comisión. Elige quién la vendió para que
+            se le sume.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-amber-200 text-left text-wears-espresso/60">
+                  <th className="py-2 pr-4">Hora</th>
+                  <th className="py-2 pr-4">Ubicación</th>
+                  <th className="py-2 pr-4">Producto</th>
+                  <th className="py-2 pr-4">Cantidad</th>
+                  <th className="py-2 pr-4">Asignar vendedor</th>
+                </tr>
+              </thead>
+              <tbody>
+                {unassignedSales.map((s) => (
+                  <tr key={s.id} className="border-b border-amber-100">
+                    <td className="py-2 pr-4 text-wears-espresso/70">{formatDateTime(s.saleDate)}</td>
+                    <td className="py-2 pr-4">{s.location.name}</td>
+                    <td className="py-2 pr-4">{s.product.name}</td>
+                    <td className="py-2 pr-4">{s.quantity}</td>
+                    <td className="py-2 pr-4">
+                      <ReassignSaleForm saleId={s.id} currentSellerId="" sellers={activeSellers} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
         <h2 className="mb-3 font-semibold text-wears-black">Nuevo vendedor</h2>
