@@ -5,6 +5,7 @@ import { formatUSD, formatDate } from "@/lib/inventory";
 import { getSellerCommissionSummary } from "@/lib/seller-commissions";
 import { toggleSellerActive, markSellerFullyPaid } from "../actions";
 import OpeningBalanceForm from "./opening-balance-form";
+import ReassignSaleForm from "./reassign-sale-form";
 
 export default async function SellerDetailPage({
   params,
@@ -17,7 +18,7 @@ export default async function SellerDetailPage({
   const seller = await prisma.seller.findUnique({ where: { id } });
   if (!seller) notFound();
 
-  const [sales, summary] = await Promise.all([
+  const [sales, summary, allSellers] = await Promise.all([
     prisma.sale.findMany({
       where: { sellerId: id },
       include: { product: true, location: true },
@@ -25,6 +26,7 @@ export default async function SellerDetailPage({
       take: 50,
     }),
     getSellerCommissionSummary(),
+    prisma.seller.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
 
   const totalPending = summary.rows.find((r) => r.id === id)?.pending ?? seller.openingBalance;
@@ -79,6 +81,7 @@ export default async function SellerDetailPage({
                 <th className="py-2 pr-4">Producto</th>
                 <th className="py-2 pr-4">Cantidad</th>
                 <th className="py-2 pr-4">Comisión</th>
+                <th className="py-2 pr-4">¿Vendedor equivocado?</th>
               </tr>
             </thead>
             <tbody>
@@ -89,11 +92,14 @@ export default async function SellerDetailPage({
                   <td className="py-2 pr-4">{s.product.name}</td>
                   <td className="py-2 pr-4">{s.quantity}</td>
                   <td className="py-2 pr-4 text-emerald-600">{formatUSD(s.sellerCommission)}</td>
+                  <td className="py-2 pr-4">
+                    <ReassignSaleForm saleId={s.id} currentSellerId={seller.id} sellers={allSellers} />
+                  </td>
                 </tr>
               ))}
               {sales.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-4 text-center text-wears-espresso/50">
+                  <td colSpan={6} className="py-4 text-center text-wears-espresso/50">
                     Aún no ha registrado ventas.
                   </td>
                 </tr>

@@ -75,3 +75,44 @@ export async function markSellerFullyPaid(sellerId: string) {
   revalidatePath("/cajero/caja");
   revalidatePath("/cajero");
 }
+
+const reassignSchema = z.object({
+  sellerId: z.string(),
+});
+
+/** Corrige a qué vendedor quedó marcada una venta (ej. el cajero eligió el nombre equivocado). */
+export async function reassignSaleSeller(
+  saleId: string,
+  previousSellerId: string,
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  await requireAdmin();
+  const parsed = reassignSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  }
+  const newSellerId = parsed.data.sellerId || null;
+
+  const sale = await prisma.sale.findUnique({ where: { id: saleId } });
+  if (!sale) return { error: "Venta no encontrada" };
+
+  if (newSellerId) {
+    const seller = await prisma.seller.findUnique({ where: { id: newSellerId } });
+    if (!seller) return { error: "Vendedor no encontrado" };
+  }
+
+  await prisma.sale.update({
+    where: { id: saleId },
+    data: newSellerId
+      ? { sellerId: newSellerId }
+      : { sellerId: null, sellerCommission: 0 },
+  });
+
+  revalidatePath(`/admin/vendedores/${previousSellerId}`);
+  if (newSellerId) revalidatePath(`/admin/vendedores/${newSellerId}`);
+  revalidatePath("/admin/vendedores");
+  revalidatePath("/cajero/caja");
+  revalidatePath("/cajero");
+  return { success: "Vendedor de la venta corregido" };
+}
