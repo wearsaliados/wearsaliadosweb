@@ -196,7 +196,7 @@ export default function SaleBuilder({
   }
 
   function builderUnitPrice(b: BuilderState): number {
-    return unitPriceFor(b.item, b.size, b.toppings);
+    return unitPriceFor(b.item, b.size, b.toppings, b.sabor);
   }
 
   function addBuilderToCart() {
@@ -475,9 +475,9 @@ export default function SaleBuilder({
             builder.item.kind === "after"
               ? "Carta After · confirma que el cliente es mayor de 18 años"
               : builder.item.kind === "gratis"
-                ? "Grumete, Marinero o Capitán sin costo al comprar un producto Wears"
+                ? "Grumete, Marinero o Capitán sin costo al comprar un producto Wears. Los toppings y el recargo del sabor de temporada se cobran."
                 : builder.item.kind === "canje"
-                  ? "Granizado sin costo al completar los 6 sellos del Soporte Wears. Los toppings se cobran."
+                  ? "Granizado sin costo al completar los 6 sellos del Soporte Wears. Los toppings y el recargo del sabor de temporada se cobran."
                   : builder.item.description
           }
           onClose={() => setBuilder(null)}
@@ -522,21 +522,27 @@ export default function SaleBuilder({
             <>
               <p className="mb-1.5 mt-3 text-sm font-semibold text-wears-espresso/70">Tamaño</p>
               <div className="flex flex-wrap gap-2">
-                {builder.sizes.map((s) => (
-                  <Chip
-                    key={s.key}
-                    active={builder.size?.key === s.key}
-                    onClick={() => setBuilder({ ...builder, size: s })}
-                    sub={
-                      builder.item.kind === "canje" || builder.item.kind === "gratis"
-                        ? "Gratis"
-                        : formatUSD(unitPriceFor(builder.item, s, []))
-                    }
-                  >
-                    {s.name}
-                    {builder.item.kind !== "after" ? ` · ${s.oz} oz` : ""}
-                  </Chip>
-                ))}
+                {builder.sizes.map((s) => {
+                  const isGift = builder.item.kind === "canje" || builder.item.kind === "gratis";
+                  const giftPrice = isGift ? unitPriceFor(builder.item, s, [], builder.sabor) : 0;
+                  return (
+                    <Chip
+                      key={s.key}
+                      active={builder.size?.key === s.key}
+                      onClick={() => setBuilder({ ...builder, size: s })}
+                      sub={
+                        isGift
+                          ? giftPrice > 0
+                            ? `Gratis + ${formatUSD(giftPrice)}`
+                            : "Gratis"
+                          : formatUSD(unitPriceFor(builder.item, s, []))
+                      }
+                    >
+                      {s.name}
+                      {builder.item.kind !== "after" ? ` · ${s.oz} oz` : ""}
+                    </Chip>
+                  );
+                })}
               </div>
             </>
           )}

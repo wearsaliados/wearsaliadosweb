@@ -21,15 +21,21 @@ export const AFTER_SIZES: SizeOption[] = [
 
 export const SABORES = ["Parchita", "Fresa", "Piña colada", "Tamarindo", "Café Wears", "Toddy"];
 
-/** Descripción de cada sabor, como aparece en la carta TV. "Toddy" es el sabor de temporada actual — para cambiarlo, edita SABORES y esta lista en este mismo archivo. */
+/** Descripción de cada sabor, como aparece en la carta TV. "Toddy" es el sabor de temporada actual — para cambiarlo, edita SABORES, esta lista y SABOR_EXTRA en este mismo archivo. */
 const SABOR_DESCRIPTIONS: Record<string, string> = {
   Parchita: "Granizado de parchita, mango y borde de chamoy con tajín",
   Fresa: "Granizado de fresa, fresa, sirope de fresa y leche condensada",
   "Piña colada": "Granizado de piña colada, piña y coco rallado",
   Tamarindo: "Granizado de tamarindo, limón y borde de chamoy con tajín",
   "Café Wears": "Granizado de café, crema chantilly y leche condensada",
-  Toddy: "Granizado de Toddy con Oreo triturado (sabor de temporada)",
+  Toddy: "Sabor de temporada · Oreo triturado · +$1",
 };
+
+/** Recargo del sabor de temporada (Toddy) sobre el precio del tamaño — se cobra también si se elige como sabor de un regalo o canje. */
+const SABOR_EXTRA: Record<string, number> = { Toddy: 1 };
+export function saborExtra(sabor: string): number {
+  return SABOR_EXTRA[sabor] ?? 0;
+}
 
 export const TOPPING_PRICE_FLAT = 0.5;
 
@@ -206,17 +212,32 @@ export function toppingsCost(toppings: string[]): number {
   return round2(toppings.reduce((s, t) => s + (TOPPING_PRICE[t] ?? 0), 0));
 }
 
-/** Precio base del producto (sin toppings): sabor = tamaño, firma = tamaño + 1, especial/after fijo, promos $0. */
-export function basePrice(item: MenuItem, size: SizeOption | null): number {
-  if (item.kind === "size") return size?.price ?? 0;
+/**
+ * Precio base del producto (sin toppings): sabor = tamaño + recargo de
+ * temporada si el sabor es Toddy, firma = tamaño + 1, especial/after fijo.
+ * Los regalos/canjes (gratis/canje) son $0 salvo que el sabor elegido tenga
+ * recargo de temporada (`chosenSabor`), que sí se cobra.
+ */
+export function basePrice(
+  item: MenuItem,
+  size: SizeOption | null,
+  chosenSabor?: string
+): number {
+  if (item.kind === "size") return round2((size?.price ?? 0) + saborExtra(item.sabor ?? ""));
   if (item.kind === "firma") return round2((size?.price ?? 0) + 1);
   if (item.kind === "fixed") return item.fixedPrice ?? 0;
   if (item.kind === "after") return size?.price ?? 0;
+  if (item.kind === "gratis" || item.kind === "canje") return saborExtra(chosenSabor ?? "");
   return 0;
 }
 
-export function unitPriceFor(item: MenuItem, size: SizeOption | null, toppings: string[]): number {
-  return round2(basePrice(item, size) + toppingsCost(toppings));
+export function unitPriceFor(
+  item: MenuItem,
+  size: SizeOption | null,
+  toppings: string[],
+  chosenSabor?: string
+): number {
+  return round2(basePrice(item, size, chosenSabor) + toppingsCost(toppings));
 }
 
 /**
@@ -236,11 +257,16 @@ export function findSize(sizeKey: string): SizeOption | null {
 }
 
 /** Recalcula el precio unitario autoritativo a partir del catálogo (nunca se confía en el precio que manda el navegador). */
-export function recomputeUnitPrice(productId: string, sizeKey: string, toppings: string[]): number | null {
+export function recomputeUnitPrice(
+  productId: string,
+  sizeKey: string,
+  toppings: string[],
+  chosenSabor?: string
+): number | null {
   const item = MENU_ITEM_BY_ID[productId];
   if (!item) return null;
   const size = sizeKey ? findSize(sizeKey) : null;
-  return unitPriceFor(item, size, toppings);
+  return unitPriceFor(item, size, toppings, chosenSabor);
 }
 
 /** Formato de número venezolano para esta caja: "$1.234,56" y "Bs 1.234,56". */

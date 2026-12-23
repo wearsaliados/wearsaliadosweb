@@ -1,5 +1,5 @@
 import { requireAdminOrCashier } from "@/lib/auth";
-import { SIZES, AFTER_SIZES, TOPPING_PRICE_FLAT, formatUSD } from "../menu";
+import { SIZES, AFTER_SIZES, TOPPING_PRICE_FLAT, saborExtra, formatUSD } from "../menu";
 
 export default async function GranizadosAjustesPage() {
   await requireAdminOrCashier();
@@ -8,6 +8,7 @@ export default async function GranizadosAjustesPage() {
     ...SIZES.map((s) => ({ label: `${s.name} ${s.oz} oz`, value: formatUSD(s.price) })),
     ...AFTER_SIZES.map((s) => ({ label: `Carta After ${s.name}`, value: formatUSD(s.price) })),
     { label: "Toppings extra (cada uno)", value: formatUSD(TOPPING_PRICE_FLAT) },
+    { label: "Toddy (sabor de temporada)", value: `+ ${formatUSD(saborExtra("Toddy"))}` },
   ];
 
   return (

@@ -162,7 +162,7 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
       return { error: "Anota qué producto Wears compró el cliente (regalo)." };
     }
 
-    const unitPrice = unitPriceFor(item, size, line.toppings);
+    const unitPrice = unitPriceFor(item, size, line.toppings, sabor);
 
     preparedLines.push({
       productKey: item.id,
