@@ -8,6 +8,8 @@ export type SellerCommissionRow = {
   active: boolean;
   count: number;
   today: number;
+  /** Saldo pendiente ajustado a mano (ej. al arrancar el control), incluido en `pending`. */
+  openingBalance: number;
   pending: number;
   lifetimeAccrued: number;
   lifetimePaid: number;
@@ -65,7 +67,7 @@ export async function getSellerCommissionSummary(): Promise<SellerCommissionSumm
 
   const rows: SellerCommissionRow[] = sellers.map((seller) => {
     const perMonth = accruedByMonth.get(seller.id) ?? new Map<string, number>();
-    let pending = 0;
+    let pending = seller.openingBalance;
     for (const [month, amount] of perMonth) {
       if (!paidKeys.has(`${seller.id}:${month}`)) pending += amount;
     }
@@ -75,6 +77,7 @@ export async function getSellerCommissionSummary(): Promise<SellerCommissionSumm
       active: seller.active,
       count: countBySeller.get(seller.id) ?? 0,
       today: todayBySeller.get(seller.id) ?? 0,
+      openingBalance: seller.openingBalance,
       pending,
       lifetimeAccrued: lifetimeBySeller.get(seller.id) ?? 0,
       lifetimePaid: paidLifetimeBySeller.get(seller.id) ?? 0,

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { formatUSD, formatDate, venezuelaMonthKey, formatMonthKey } from "@/lib/inventory";
 import { toggleSellerActive } from "../actions";
 import MarkPaidForm from "./mark-paid-form";
+import OpeningBalanceForm from "./opening-balance-form";
 
 export default async function SellerDetailPage({
   params,
@@ -42,6 +43,11 @@ export default async function SellerDetailPage({
   const months = [...new Set([...accruedByMonth.keys(), ...paidByMonth.keys()])].sort((a, b) =>
     b.localeCompare(a)
   );
+  const pendingFromMonths = months.reduce(
+    (s, month) => (paidByMonth.has(month) ? s : s + (accruedByMonth.get(month) ?? 0)),
+    0
+  );
+  const totalPending = seller.openingBalance + pendingFromMonths;
 
   return (
     <div className="flex flex-col gap-8">
@@ -62,6 +68,16 @@ export default async function SellerDetailPage({
           </button>
         </form>
       </div>
+
+      <section className="rounded-xl border border-wears-gold/40 bg-white p-5 shadow-sm">
+        <h2 className="mb-1 font-semibold text-wears-black">Saldo pendiente de pago</h2>
+        <p className="mb-3 text-2xl font-bold text-amber-700">{formatUSD(totalPending)}</p>
+        <p className="mb-3 text-xs text-wears-espresso/60">
+          Incluye el saldo ajustado a mano más los meses con comisión acumulada que todavía no se
+          marcaron como pagados.
+        </p>
+        <OpeningBalanceForm sellerId={seller.id} openingBalance={seller.openingBalance} />
+      </section>
 
       <section className="rounded-xl border border-wears-tan/30 bg-white p-5 shadow-sm">
         <h2 className="mb-3 font-semibold text-wears-black">Comisión mensual</h2>

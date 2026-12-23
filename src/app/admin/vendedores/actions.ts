@@ -35,6 +35,33 @@ export async function toggleSellerActive(sellerId: string, active: boolean) {
   revalidatePath("/admin/vendedores");
 }
 
+const openingBalanceSchema = z.object({
+  openingBalance: z.coerce.number().min(0, "El saldo no puede ser negativo"),
+});
+
+/** Ajusta a mano el saldo pendiente de un vendedor (ej. para corregir el control de comisiones). */
+export async function updateSellerOpeningBalance(
+  sellerId: string,
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  await requireAdmin();
+  const parsed = openingBalanceSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  }
+
+  await prisma.seller.update({
+    where: { id: sellerId },
+    data: { openingBalance: parsed.data.openingBalance },
+  });
+
+  revalidatePath(`/admin/vendedores/${sellerId}`);
+  revalidatePath("/admin/vendedores");
+  revalidatePath("/cajero/caja");
+  return { success: "Saldo pendiente actualizado" };
+}
+
 const markPaidSchema = z.object({
   month: z.string().min(1),
   amount: z.coerce.number().min(0),

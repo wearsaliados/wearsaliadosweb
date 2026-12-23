@@ -176,6 +176,10 @@ model Seller {
   name      String   @unique
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
+  /// Saldo pendiente de pago ajustado a mano por el administrador (ej. al
+  /// arrancar el control en el sistema). Se suma a lo que quede sin pagar
+  /// de las ventas marcadas con comisión.
+  openingBalance Float @default(0)
 
   sales              Sale[]
   commissionPayments SellerCommissionPayment[]
