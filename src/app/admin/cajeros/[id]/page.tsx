@@ -120,7 +120,8 @@ export default async function CashierDetailPage({
         <div className="flex flex-col gap-3">
           {months.map((month) => {
             const accrued = accruedByMonth.get(month) ?? 0;
-            const paid = paidByMonth.get(month);
+            const paid = paidByMonth.get(month) ?? 0;
+            const remaining = Math.max(0, accrued - paid);
             return (
               <div
                 key={month}
@@ -132,9 +133,10 @@ export default async function CashierDetailPage({
                   </p>
                   <p className="text-xs text-wears-espresso/60">
                     Comisión acumulada: {formatUSD(accrued)}
+                    {paid > 0 && remaining > 0 && <> · Abonado: {formatUSD(paid)}</>}
                   </p>
                 </div>
-                {paid !== undefined ? (
+                {remaining <= 0 ? (
                   <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-700">
                     Pagada: {formatUSD(paid)}
                   </span>

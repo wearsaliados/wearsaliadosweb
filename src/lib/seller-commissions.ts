@@ -23,9 +23,11 @@ export type SellerCommissionSummary = {
 
 /**
  * Resumen de comisiones de vendedores de piso: cuánto lleva cada uno hoy,
- * cuánto le queda pendiente de pago (meses sin un SellerCommissionPayment) y
- * su histórico. Un mes cuenta como pendiente completo si no tiene ningún
- * pago registrado, igual que en /admin/vendedores/[id].
+ * cuánto le queda pendiente de pago y su histórico. Lo pendiente de un mes
+ * es lo acumulado en ese mes menos lo que ya se marcó como pagado de ese
+ * mismo mes (nunca negativo) — así, si se marca un mes como pagado y
+ * después se registran más ventas ese mismo mes, el excedente vuelve a
+ * contar como pendiente en vez de quedar "tapado" para siempre.
  */
 export async function getSellerCommissionSummary(): Promise<SellerCommissionSummary> {
   const [sellers, sales, payments] = await Promise.all([
@@ -59,7 +61,7 @@ export async function getSellerCommissionSummary(): Promise<SellerCommissionSumm
     }
   }
 
-  const paidKeys = new Set(payments.map((p) => `${p.sellerId}:${p.month}`));
+  const paidByKey = new Map(payments.map((p) => [`${p.sellerId}:${p.month}`, p.amount]));
   const paidLifetimeBySeller = new Map<string, number>();
   for (const p of payments) {
     paidLifetimeBySeller.set(p.sellerId, (paidLifetimeBySeller.get(p.sellerId) ?? 0) + p.amount);
@@ -69,7 +71,8 @@ export async function getSellerCommissionSummary(): Promise<SellerCommissionSumm
     const perMonth = accruedByMonth.get(seller.id) ?? new Map<string, number>();
     let pending = seller.openingBalance;
     for (const [month, amount] of perMonth) {
-      if (!paidKeys.has(`${seller.id}:${month}`)) pending += amount;
+      const paid = paidByKey.get(`${seller.id}:${month}`) ?? 0;
+      pending += Math.max(0, amount - paid);
     }
     return {
       id: seller.id,

@@ -251,7 +251,8 @@ export default async function CajeroCajaPage() {
         <div className="flex flex-col gap-2">
           {months.map((month) => {
             const accrued = accruedByMonth.get(month) ?? 0;
-            const paid = paidByMonth.get(month);
+            const paid = paidByMonth.get(month) ?? 0;
+            const remaining = Math.max(0, accrued - paid);
             return (
               <div
                 key={month}
@@ -261,12 +262,10 @@ export default async function CajeroCajaPage() {
                 <span className="text-wears-espresso/70">{formatUSD(accrued)}</span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-xs ${
-                    paid !== undefined
-                      ? "bg-emerald-100 text-emerald-700"
-                      : "bg-amber-100 text-amber-700"
+                    remaining <= 0 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
                   }`}
                 >
-                  {paid !== undefined ? `Pagada (${formatUSD(paid)})` : "Pendiente"}
+                  {remaining <= 0 ? `Pagada (${formatUSD(paid)})` : `Pendiente (${formatUSD(remaining)})`}
                 </span>
               </div>
             );

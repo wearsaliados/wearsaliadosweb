@@ -43,10 +43,11 @@ export default async function SellerDetailPage({
   const months = [...new Set([...accruedByMonth.keys(), ...paidByMonth.keys()])].sort((a, b) =>
     b.localeCompare(a)
   );
-  const pendingFromMonths = months.reduce(
-    (s, month) => (paidByMonth.has(month) ? s : s + (accruedByMonth.get(month) ?? 0)),
-    0
-  );
+  const pendingFromMonths = months.reduce((s, month) => {
+    const accrued = accruedByMonth.get(month) ?? 0;
+    const paid = paidByMonth.get(month) ?? 0;
+    return s + Math.max(0, accrued - paid);
+  }, 0);
   const totalPending = seller.openingBalance + pendingFromMonths;
 
   return (
@@ -87,7 +88,8 @@ export default async function SellerDetailPage({
         <div className="flex flex-col gap-3">
           {months.map((month) => {
             const accrued = accruedByMonth.get(month) ?? 0;
-            const paid = paidByMonth.get(month);
+            const paid = paidByMonth.get(month) ?? 0;
+            const remaining = Math.max(0, accrued - paid);
             return (
               <div
                 key={month}
@@ -99,9 +101,10 @@ export default async function SellerDetailPage({
                   </p>
                   <p className="text-xs text-wears-espresso/60">
                     Comisión acumulada: {formatUSD(accrued)}
+                    {paid > 0 && remaining > 0 && <> · Abonado: {formatUSD(paid)}</>}
                   </p>
                 </div>
-                {paid !== undefined ? (
+                {remaining <= 0 ? (
                   <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-700">
                     Pagada: {formatUSD(paid)}
                   </span>
