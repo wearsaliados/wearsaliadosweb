@@ -14,6 +14,7 @@ import {
   normalizePhone,
   rewardAvailable,
   rewardsUpTo,
+  waLink,
 } from "@/lib/crew-ranks";
 
 type Db = Prisma.TransactionClient;
@@ -99,6 +100,8 @@ export function memberView(m: LoadedMember, now = new Date()) {
       : 100,
     rewards,
     pending: rewards.filter((r) => r.available === true).map((r) => ({ id: r.id, label: r.label })),
+    /** WhatsApp listo para enviarle el enlace de su tarjeta (solo caja / administrador). */
+    cardLinkWa: waLink(m.phone, cardLinkMessage(m.firstName, m.id)),
     history: m.entries.slice(0, 8).map((e) => ({
       id: e.id,
       miles: e.miles,
@@ -334,4 +337,57 @@ export function referrerMessage(r: MemberView, invitedName: string) {
     ``,
     `Att. Wears`,
   ].join("\n");
+}
+
+export function cardLinkMessage(firstName: string, id: string) {
+  return [
+    `Hola ${firstName}, este es el enlace de tu tarjeta de la Tripulación Wears:`,
+    memberCardUrl(id),
+    ``,
+    `Ahí ves tu rango, tus millas y tus premios. Es personal: no lo compartas.`,
+    ``,
+    `Att. Wears`,
+  ].join("\n");
+}
+
+/** Número de WhatsApp de Wears al que el cliente puede escribir. */
+export function wearsWhatsApp() {
+  return (process.env.CREW_WHATSAPP_NUMBER || "584241137861").replace(/\D/g, "");
+}
+
+/**
+ * Envía el enlace de la tarjeta por la API de WhatsApp (plantilla aprobada
+ * en Meta). Devuelve false si la API no está configurada o falla, para que
+ * el enlace se envíe desde la caja.
+ */
+export async function sendCardLinkByApi(phone: string, firstName: string, id: string): Promise<boolean> {
+  const { WHATSAPP_TOKEN, WHATSAPP_PHONE_ID } = process.env;
+  if (!WHATSAPP_TOKEN || !WHATSAPP_PHONE_ID) return false;
+  try {
+    const res = await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_ID}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: phone,
+        type: "template",
+        template: {
+          name: process.env.CREW_WA_TEMPLATE || "tarjeta_tripulacion",
+          language: { code: "es" },
+          components: [
+            {
+              type: "body",
+              parameters: [
+                { type: "text", text: firstName },
+                { type: "text", text: memberCardUrl(id) },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }

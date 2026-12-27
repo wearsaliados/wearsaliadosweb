@@ -1,10 +1,12 @@
 import { requireAdminOrCashier } from "@/lib/auth";
 import { crewCounts, crewPublicUrl } from "@/lib/crew";
 import CrewBox from "@/components/crew-box";
+import CrewLinkRequests from "@/components/crew-link-requests";
+import { pendingLinkRows } from "@/lib/crew-link-rows";
 
 export default async function CajaTripulacionPage() {
   await requireAdminOrCashier();
-  const counts = await crewCounts();
+  const [counts, linkRows] = await Promise.all([crewCounts(), pendingLinkRows()]);
 
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-4">
@@ -19,6 +21,7 @@ export default async function CajaTripulacionPage() {
           {counts.giftLeft > 0 && <> · quedan <b>{counts.giftLeft}</b> cupos de la campaña Primeros 100</>}
         </p>
       </div>
+      <CrewLinkRequests rows={linkRows} />
       <CrewBox />
       <a
         href={crewPublicUrl()}

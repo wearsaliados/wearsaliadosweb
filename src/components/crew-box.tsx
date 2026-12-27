@@ -223,6 +223,17 @@ export default function CrewBox({ saleRef, total }: { saleRef?: string | null; t
               </button>
             )}
 
+            {!result?.messages?.length && (
+              <a
+                href={member.cardLinkWa}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-center text-sm font-semibold text-[#1A8A47] underline"
+              >
+                Enviarle su tarjeta por WhatsApp
+              </a>
+            )}
+
             {result?.messages?.map((m) => (
               <a
                 key={m.url}

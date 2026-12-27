@@ -7,6 +7,8 @@ import { RankBadge, RewardTile } from "@/components/crew-icons";
 import StatCard from "@/components/stat-card";
 import { removeRewardPhoto, setReviewStatus } from "./actions";
 import PhotoUpload from "./photo-upload";
+import CrewLinkRequests from "@/components/crew-link-requests";
+import { pendingLinkRows } from "@/lib/crew-link-rows";
 
 
 export default async function AdminTripulacionPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -14,7 +16,7 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
   const { q = "" } = await searchParams;
   const now = new Date();
 
-  const [counts, members, reviews, photos] = await Promise.all([
+  const [counts, members, reviews, photos, linkRows] = await Promise.all([
     crewCounts(),
     prisma.crewMember.findMany({
       include: { entries: { where: { createdAt: { gte: new Date(now.getTime() - 3 * YEAR_MS) } } } },
@@ -26,6 +28,7 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
       orderBy: { updatedAt: "asc" },
     }),
     prisma.crewRewardPhoto.findMany(),
+    pendingLinkRows(),
   ]);
   const photoMap = Object.fromEntries(photos.map((p) => [p.rewardId, p.url]));
 
@@ -72,6 +75,8 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
         <StatCard label="Cumplen este mes" value={String(birthdays)} hint={`${rows.filter((r) => r.m.email && r.m.emailOptIn).length} con correo para promociones`} />
         <StatCard label="Reseñas por aprobar" value={String(reviews.length)} tone={reviews.length ? "warning" : "default"} />
       </div>
+
+      <CrewLinkRequests rows={linkRows} />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {CREW_RANKS.map((r, i) => (

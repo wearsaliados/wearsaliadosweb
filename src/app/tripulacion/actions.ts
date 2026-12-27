@@ -4,10 +4,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
-import { createMember, memberIdFromToken, memberToken } from "@/lib/crew";
-import { isValidPhone, normalizePhone } from "@/lib/crew-ranks";
+import { createMember, memberIdFromToken, memberToken, sendCardLinkByApi, wearsWhatsApp } from "@/lib/crew";
+import { isValidPhone, normalizePhone, waLink } from "@/lib/crew-ranks";
+import { notifyAdmin } from "@/lib/notifications";
 
-export type PublicFormState = { error?: string; success?: string };
+export type PublicFormState = { error?: string; success?: string; contactUrl?: string };
 
 /** Registro desde la página (sin compra): número de tripulante + regalo Primeros 100. */
 export async function registerOnline(_prev: PublicFormState, formData: FormData): Promise<PublicFormState> {
@@ -33,16 +34,51 @@ export async function registerOnline(_prev: PublicFormState, formData: FormData)
   redirect(`/tripulacion/mi?c=${token}&nuevo=1`);
 }
 
-/** Abre la tarjeta con WhatsApp + número de tripulante (lo trae el mensaje de bienvenida). */
-export async function openCard(_prev: PublicFormState, formData: FormData): Promise<PublicFormState> {
+/**
+ * "Ya soy tripulante": el cliente solo escribe su WhatsApp y el enlace de su
+ * tarjeta le llega a ese mismo WhatsApp (así nadie más puede verla).
+ */
+export async function requestCardLink(_prev: PublicFormState, formData: FormData): Promise<PublicFormState> {
   const phone = normalizePhone(String(formData.get("phone") ?? ""));
-  const number = Number(String(formData.get("number") ?? "").replace(/\D/g, ""));
-  if (!isValidPhone(phone) || !number) return { error: "Escribe tu WhatsApp y tu número de tripulante." };
+  if (!isValidPhone(phone)) return { error: "Revisa tu número de WhatsApp." };
   const m = await prisma.crewMember.findUnique({ where: { phone } });
-  if (!m || m.number !== number) {
-    return { error: "No coinciden. Revisa el número de tripulante que te llegó por WhatsApp." };
+  if (!m) return { error: "Ese WhatsApp todavía no es tripulante. Regístrate arriba: es gratis." };
+
+  const contactUrl = waLink(
+    wearsWhatsApp(),
+    `Hola, soy ${m.firstName} ${m.lastName}. Quiero el enlace de mi tarjeta de la Tripulación Wears.`
+  );
+
+  // Si ya lo pidió hace poco, no se repite el envío.
+  const recent = await prisma.crewLinkRequest.findFirst({
+    where: { memberId: m.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
+  });
+  if (recent) {
+    return {
+      success: recent.sentAuto
+        ? "Ya te enviamos el enlace a tu WhatsApp. Revisa tus mensajes."
+        : "Ya recibimos tu solicitud: te enviaremos el enlace a tu WhatsApp en breve.",
+      contactUrl: recent.sentAuto ? undefined : contactUrl,
+    };
   }
-  redirect(`/tripulacion/mi?c=${memberToken(m.id)}`);
+
+  const auto = await sendCardLinkByApi(m.phone, m.firstName, m.id);
+  await prisma.crewLinkRequest.create({
+    data: { memberId: m.id, sentAuto: auto, sentAt: auto ? new Date() : null },
+  });
+  revalidatePath("/granizados/tripulacion");
+  revalidatePath("/admin/tripulacion");
+  if (auto) return { success: "¡Listo! Te enviamos el enlace de tu tarjeta a tu WhatsApp." };
+
+  await notifyAdmin({
+    event: "crew_link_request",
+    subject: "Tripulación Wears: un cliente pide su enlace",
+    message: `${m.firstName} ${m.lastName} (${m.phone}) pidió el enlace de su tarjeta. Envíaselo desde la pestaña Tripulación de la caja.`,
+  }).catch(() => {});
+  return {
+    success: "¡Listo! Te enviaremos el enlace de tu tarjeta a tu WhatsApp en breve.",
+    contactUrl,
+  };
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

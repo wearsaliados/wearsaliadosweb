@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdminOrCashier } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import {
   awardSale,
   createMember,
@@ -127,4 +128,12 @@ export async function crewDeliver(memberId: string, rewardId: string): Promise<C
   } catch (err) {
     return { error: err instanceof Error ? err.message : "No se pudo marcar el premio." };
   }
+}
+
+/** La caja marca como enviado el enlace que pidió un cliente. */
+export async function crewMarkLinkSent(requestId: string) {
+  await requireAdminOrCashier();
+  await prisma.crewLinkRequest.update({ where: { id: requestId }, data: { sentAt: new Date() } });
+  revalidatePath("/granizados/tripulacion");
+  revalidatePath("/admin/tripulacion");
 }

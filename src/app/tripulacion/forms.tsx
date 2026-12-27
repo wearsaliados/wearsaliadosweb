@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { openCard, registerOnline, type PublicFormState } from "./actions";
+import { registerOnline, requestCardLink, type PublicFormState } from "./actions";
 
 const initial: PublicFormState = {};
 const input = "min-h-[48px] w-full min-w-0 rounded-xl border border-wears-tan/40 bg-white px-3 text-base";
@@ -49,26 +49,42 @@ export function RegisterForm({ refPhone }: { refPhone?: string }) {
 }
 
 export function OpenCardForm() {
-  const [state, action, pending] = useActionState(openCard, initial);
+  const [state, action, pending] = useActionState(requestCardLink, initial);
+  if (state.success) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="rounded-xl bg-emerald-50 p-3 font-medium text-emerald-800">{state.success}</p>
+        {state.contactUrl && (
+          <>
+            <p className="text-sm text-wears-espresso/70">¿Lo quieres ya? Escríbenos y te lo respondemos al momento:</p>
+            <a
+              href={state.contactUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-[52px] items-center justify-center rounded-xl bg-[#1FA855] px-5 font-bold text-white"
+            >
+              Escribir a Wears por WhatsApp
+            </a>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <form action={action} className="flex flex-col gap-3">
       <div>
-        <label className={label} htmlFor="open-phone">WhatsApp</label>
+        <label className={label} htmlFor="open-phone">Tu WhatsApp</label>
         <input id="open-phone" name="phone" required inputMode="tel" autoComplete="tel" placeholder="0414 123 4567" className={input} />
-      </div>
-      <div>
-        <label className={label} htmlFor="open-number">Número de tripulante</label>
-        <input id="open-number" name="number" required inputMode="numeric" placeholder="Ej. 027" className={input} />
       </div>
       <button
         type="submit"
         disabled={pending}
         className="min-h-[52px] rounded-xl bg-wears-black px-5 text-base font-bold text-wears-cream disabled:opacity-60"
       >
-        {pending ? "Abriendo..." : "Ver mi tarjeta"}
+        {pending ? "Enviando..." : "Recibir mi tarjeta por WhatsApp"}
       </button>
       {state.error && <p className="text-sm font-medium text-red-600">{state.error}</p>}
-      <p className="text-xs text-wears-espresso/60">Tu número de tripulante viene en el mensaje de bienvenida por WhatsApp.</p>
+      <p className="text-xs text-wears-espresso/60">Por tu seguridad, el enlace de tu tarjeta solo llega a tu propio WhatsApp.</p>
     </form>
   );
 }
