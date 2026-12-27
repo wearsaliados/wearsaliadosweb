@@ -69,22 +69,6 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/wears-script-cream.png" alt="Wears" width={1200} height={270} className="h-8 w-auto" />
           </div>
-          {nuevo && (
-            <div className="mt-5 rounded-2xl bg-emerald-700/25 p-4">
-              <p className="font-semibold">¡Bienvenido a bordo!</p>
-              <p className="mt-1 text-sm text-wears-sand/85">
-                Esta es tu tarjeta de tripulante. Guárdala en tu WhatsApp para abrirla cuando quieras.
-              </p>
-              <a
-                href={selfLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-3 flex min-h-[48px] items-center justify-center rounded-xl bg-[#1FA855] px-4 font-bold text-white"
-              >
-                Guardar mi tarjeta en mi WhatsApp
-              </a>
-            </div>
-          )}
           <p className="mt-6 text-lg text-wears-sand/70">Tripulante {v.numberLabel}</p>
           <div className="mt-1 flex items-center gap-4">
             <RankBadge icon={CREW_RANKS[v.level].icon} size="lg" />
@@ -129,6 +113,12 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
       </header>
 
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+        {nuevo && (
+          <div className="mb-4">
+            <h2 className="text-2xl font-extrabold">¡Bienvenido a bordo, {v.firstName}!</h2>
+            <p className="mt-1 text-wears-espresso/70">Ya eres parte de la Tripulación Wears.</p>
+          </div>
+        )}
         {(!v.birthday || !v.email) && (
           <section className="mb-8 rounded-2xl border-2 border-wears-gold bg-white p-5">
             <div className="flex items-center gap-3">
@@ -165,6 +155,16 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
           ))}
         </div>
         <p className="mt-3 text-sm text-wears-espresso/60">Pide tus premios disponibles en la caja del Club Wears.</p>
+
+        <a
+          href={selfLink}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-5 flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#1FA855] px-4 font-bold text-white"
+        >
+          Guardar mi tarjeta en mi WhatsApp
+        </a>
+        <p className="mt-2 text-center text-xs text-wears-espresso/60">Te la envías a ti mismo y la abres cuando quieras.</p>
 
         <section className="mt-5 rounded-2xl bg-wears-black p-5 text-wears-cream">
           <h2 className="text-xl font-extrabold">Invita a un tripulante</h2>
