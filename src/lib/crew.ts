@@ -1,0 +1,336 @@
+import "server-only";
+import { createHmac, timingSafeEqual } from "crypto";
+import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import {
+  CREW_RANKS,
+  REFERRAL_MILES,
+  WELCOME_GIFT_LIMIT,
+  WELCOME_GIFT_MILES,
+  YEAR_MS,
+  crewNumber,
+  crewStatus,
+  isValidPhone,
+  normalizePhone,
+  rewardAvailable,
+  rewardsUpTo,
+} from "@/lib/crew-ranks";
+
+type Db = Prisma.TransactionClient;
+
+/**
+ * Dirección pública de la Tripulación. Mientras cueroswearsclub.store no
+ * esté conectado al proyecto, los enlaces usan aliadoswears.com.
+ */
+export function crewPublicUrl() {
+  return (process.env.CREW_PUBLIC_URL || "https://www.aliadoswears.com/tripulacion").replace(/\/$/, "");
+}
+
+// ---------------------------------------------------------------------------
+// Enlace personal: abre la tarjeta del tripulante sin contraseña. Va firmado
+// con SESSION_SECRET para que nadie pueda inventar el de otra persona.
+// ---------------------------------------------------------------------------
+
+function sign(id: string) {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("Falta SESSION_SECRET");
+  return createHmac("sha256", secret).update(`crew:${id}`).digest("base64url").slice(0, 22);
+}
+
+export function memberToken(id: string) {
+  return `${id}.${sign(id)}`;
+}
+
+export function memberIdFromToken(token: string | null | undefined): string | null {
+  if (!token) return null;
+  const [id, sig] = String(token).split(".");
+  if (!id || !sig) return null;
+  const expected = Buffer.from(sign(id));
+  const given = Buffer.from(sig);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  return id;
+}
+
+export function memberCardUrl(id: string) {
+  return `${crewPublicUrl()}/mi?c=${memberToken(id)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Lectura
+// ---------------------------------------------------------------------------
+
+const memberInclude = {
+  entries: { orderBy: { createdAt: "desc" } },
+  deliveries: true,
+  referredBy: { select: { id: true, firstName: true } },
+} as const satisfies Prisma.CrewMemberInclude;
+
+export async function loadMember(where: { id: string } | { phone: string }) {
+  return prisma.crewMember.findUnique({ where, include: memberInclude });
+}
+
+export type LoadedMember = NonNullable<Awaited<ReturnType<typeof loadMember>>>;
+
+/** Resumen listo para mostrar (rango vigente, premios, próximo rango). */
+export function memberView(m: LoadedMember, now = new Date()) {
+  const st = crewStatus(m, m.entries, now);
+  const next = CREW_RANKS[st.level + 1] ?? null;
+  const rewards = rewardsUpTo(st.level).map((r) => ({
+    ...r,
+    available: rewardAvailable(r, m.birthday, m.deliveries, now),
+  }));
+  return {
+    id: m.id,
+    number: m.number,
+    numberLabel: crewNumber(m.number),
+    firstName: m.firstName,
+    lastName: m.lastName,
+    phone: m.phone,
+    birthday: m.birthday,
+    level: st.level,
+    rankName: CREW_RANKS[st.level].name,
+    until: st.until.toISOString(),
+    yearMiles: st.yearMiles,
+    nextName: next?.name ?? null,
+    nextMissing: next ? Math.max(0, next.miles - st.yearMiles) : 0,
+    progress: next
+      ? Math.min(100, Math.round(((st.yearMiles - CREW_RANKS[st.level].miles) / (next.miles - CREW_RANKS[st.level].miles)) * 100))
+      : 100,
+    rewards,
+    pending: rewards.filter((r) => r.available === true).map((r) => ({ id: r.id, label: r.label })),
+    history: m.entries.slice(0, 8).map((e) => ({
+      id: e.id,
+      miles: e.miles,
+      kind: e.kind,
+      note: e.note,
+      at: e.createdAt.toISOString(),
+    })),
+  };
+}
+
+export type MemberView = ReturnType<typeof memberView>;
+
+export async function crewCounts() {
+  const [total, maxGift] = await Promise.all([
+    prisma.crewMember.count(),
+    prisma.crewMember.count({ where: { number: { lte: WELCOME_GIFT_LIMIT } } }),
+  ]);
+  return { total, giftLeft: Math.max(0, WELCOME_GIFT_LIMIT - maxGift) };
+}
+
+// ---------------------------------------------------------------------------
+// Escritura
+// ---------------------------------------------------------------------------
+
+/** Recalcula y guarda el rango vigente de un tripulante (tras sumar millas). */
+async function saveLevel(db: Db, memberId: string, before?: { level: number }) {
+  const m = await db.crewMember.findUniqueOrThrow({ where: { id: memberId }, include: { entries: true } });
+  const st = crewStatus(m, m.entries);
+  await db.crewMember.update({ where: { id: memberId }, data: { level: st.level, levelUntil: st.until } });
+  return { ...st, rankUp: before ? st.level > before.level : false };
+}
+
+export type NewMemberInput = {
+  phone: string;
+  firstName: string;
+  lastName: string;
+  refPhone?: string;
+  createdByUserId?: string | null;
+};
+
+/**
+ * Inscribe a un tripulante: le da su número, el regalo de la campaña
+ * Primeros 100 (si aplica) y guarda quién lo invitó.
+ */
+export async function createMember(input: NewMemberInput) {
+  const phone = normalizePhone(input.phone);
+  if (!isValidPhone(phone)) throw new Error("Revisa el número de WhatsApp.");
+  const firstName = input.firstName.trim().slice(0, 60);
+  const lastName = input.lastName.trim().slice(0, 60);
+  if (!firstName || !lastName) throw new Error("Escribe nombre y apellido.");
+
+  let referredById: string | null = null;
+  if (input.refPhone) {
+    const ref = normalizePhone(input.refPhone);
+    if (ref && ref !== phone) {
+      const r = await prisma.crewMember.findUnique({ where: { phone: ref }, select: { id: true } });
+      referredById = r?.id ?? null;
+    }
+  }
+
+  // El número de tripulante es correlativo; si dos registros chocan, se reintenta.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const existing = await tx.crewMember.findUnique({ where: { phone } });
+        if (existing) return { member: existing, created: false, gift: false };
+        const last = await tx.crewMember.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
+        const number = (last?.number ?? 0) + 1;
+        const member = await tx.crewMember.create({
+          data: {
+            phone,
+            number,
+            firstName,
+            lastName,
+            levelUntil: new Date(Date.now() + YEAR_MS),
+            referredById,
+            createdByUserId: input.createdByUserId ?? null,
+          },
+        });
+        const gift = number <= WELCOME_GIFT_LIMIT;
+        if (gift) {
+          await tx.crewMilesEntry.create({
+            data: {
+              memberId: member.id,
+              miles: WELCOME_GIFT_MILES,
+              kind: "REGALO",
+              note: "Regalo Primeros 100",
+              createdByUserId: input.createdByUserId ?? null,
+            },
+          });
+          await saveLevel(tx, member.id);
+        }
+        return { member, created: true, gift };
+      });
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === "P2002" && attempt < 3) continue;
+      throw err;
+    }
+  }
+  throw new Error("No se pudo inscribir. Intenta de nuevo.");
+}
+
+/** Total en US$ de una venta de caja, a partir de su referencia. */
+async function saleTotal(saleRef: string): Promise<{ total: number; note: string } | null> {
+  const [kind, id] = saleRef.split(":");
+  if (!id) return null;
+  const since = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+  if (kind === "C") {
+    const lines = await prisma.sale.findMany({
+      where: { groupId: id, createdAt: { gte: since } },
+      include: { product: { select: { name: true } } },
+    });
+    if (!lines.length) return null;
+    const total = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
+    const note = lines.map((l) => l.product.name).slice(0, 3).join(", ");
+    return { total, note: note || "Compra" };
+  }
+  if (kind === "G") {
+    const sale = await prisma.granizadoSale.findUnique({ where: { id } });
+    if (!sale || sale.voided || sale.createdAt < since) return null;
+    return { total: sale.totalUSD, note: "Granizados" };
+  }
+  return null;
+}
+
+export type AwardResult = {
+  miles: number;
+  memberId: string;
+  created: boolean;
+  gift: boolean;
+  rankUp: boolean;
+  referrer: { id: string; firstName: string; phone: string } | null;
+};
+
+/**
+ * Suma las millas de una venta de caja (1 milla por cada US$1). Si es la
+ * primera compra de alguien que vino invitado, paga 20 millas a cada uno.
+ */
+export async function awardSale(memberId: string, saleRef: string, userId: string | null): Promise<AwardResult> {
+  const sale = await saleTotal(saleRef);
+  if (!sale) throw new Error("No encontramos esa venta (o ya tiene más de 7 días).");
+  const miles = Math.floor(sale.total);
+  if (miles < 1) throw new Error("Esta venta es menor a US$1 y no suma millas.");
+
+  return prisma.$transaction(async (tx) => {
+    const already = await tx.crewMilesEntry.findUnique({ where: { saleRef } });
+    if (already) throw new Error("Esta venta ya sumó millas a un tripulante.");
+    const member = await tx.crewMember.findUniqueOrThrow({ where: { id: memberId }, include: { entries: true } });
+    const before = crewStatus(member, member.entries);
+
+    await tx.crewMilesEntry.create({
+      data: { memberId, miles, kind: "COMPRA", note: sale.note, amountUSD: sale.total, saleRef, createdByUserId: userId },
+    });
+
+    let referrer: AwardResult["referrer"] = null;
+    const purchases = member.entries.filter((e) => e.kind === "COMPRA").length;
+    if (member.referredById && !member.referralPaid && purchases === 0) {
+      const r = await tx.crewMember.findUnique({ where: { id: member.referredById } });
+      if (r) {
+        const rBefore = crewStatus(r, await tx.crewMilesEntry.findMany({ where: { memberId: r.id } }));
+        await tx.crewMilesEntry.createMany({
+          data: [
+            { memberId, miles: REFERRAL_MILES, kind: "REFERIDO", note: `Invitado por ${r.firstName}`, createdByUserId: userId },
+            { memberId: r.id, miles: REFERRAL_MILES, kind: "REFERIDO", note: `Por invitar a ${member.firstName}`, createdByUserId: userId },
+          ],
+        });
+        await saveLevel(tx, r.id, rBefore);
+        referrer = { id: r.id, firstName: r.firstName, phone: r.phone };
+      }
+      await tx.crewMember.update({ where: { id: memberId }, data: { referralPaid: true } });
+    }
+
+    const after = await saveLevel(tx, memberId, before);
+    return { miles, memberId, created: false, gift: false, rankUp: after.rankUp, referrer };
+  });
+}
+
+export async function deliverReward(memberId: string, rewardId: string, userId: string | null) {
+  const m = await loadMember({ id: memberId });
+  if (!m) throw new Error("Tripulante no encontrado.");
+  const view = memberView(m);
+  const reward = view.rewards.find((r) => r.id === rewardId);
+  if (!reward || reward.available !== true) throw new Error("Ese premio no está disponible para entregar.");
+  await prisma.crewRewardDelivery.create({ data: { memberId, rewardId, deliveredByUserId: userId } });
+}
+
+// ---------------------------------------------------------------------------
+// Mensajes de WhatsApp (el cajero los envía con un toque)
+// ---------------------------------------------------------------------------
+
+export function welcomeMessage(v: MemberView, opts: { gift: boolean; referrerName?: string | null }) {
+  return [
+    `¡Hola ${v.firstName}! Te damos la bienvenida a la Tripulación Wears.`,
+    `Eres el tripulante *${v.numberLabel}* y ya eres *${v.rankName}* con ${v.yearMiles} millas (1 milla = US$1).`,
+    opts.gift ? `Incluye ${WELCOME_GIFT_MILES} millas de regalo por ser de los primeros ${WELCOME_GIFT_LIMIT}.` : "",
+    opts.referrerName ? `Tú y ${opts.referrerName} ganaron ${REFERRAL_MILES} millas cada uno por la invitación.` : "",
+    `Tu granizado Grumete va por nosotros.`,
+    ``,
+    `Déjanos tu fecha de cumpleaños para enviarte un regalo en tu día especial, y mira tus premios aquí: ${memberCardUrl(v.id)}`,
+    ``,
+    `Att. Wears`,
+  ]
+    .filter((l, i, a) => l !== "" || (a[i - 1] ?? "") !== "")
+    .join("\n");
+}
+
+export function rankUpMessage(v: MemberView) {
+  const unlocked = CREW_RANKS[v.level].rewards.map((r) => r.label).join(", ");
+  return [
+    `¡Felicidades ${v.firstName}! Subiste a *${v.rankName}* en la Tripulación Wears.`,
+    `Desbloqueaste: ${unlocked}.`,
+    `Llevas ${v.yearMiles} millas este año. Mira tus premios: ${memberCardUrl(v.id)}`,
+    ``,
+    `Att. Wears`,
+  ].join("\n");
+}
+
+export function summaryMessage(v: MemberView, miles: number) {
+  return [
+    `Hola ${v.firstName}, sumaste ${miles} millas en Wears.`,
+    `Llevas ${v.yearMiles} millas y eres *${v.rankName}*.${v.nextName ? ` Te faltan ${v.nextMissing} para ${v.nextName}.` : ""}`,
+    `Tus premios: ${memberCardUrl(v.id)}`,
+    ``,
+    `Att. Wears`,
+  ].join("\n");
+}
+
+export function referrerMessage(r: MemberView, invitedName: string) {
+  return [
+    `¡Hola ${r.firstName}! ${invitedName} se unió a la Tripulación Wears con tu invitación y ganaste ${REFERRAL_MILES} millas.`,
+    `Ya llevas ${r.yearMiles} millas y eres *${r.rankName}*.`,
+    ``,
+    `Att. Wears`,
+  ].join("\n");
+}

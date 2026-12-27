@@ -7,6 +7,7 @@ const TABS = [
   { href: "/granizados/ventas", label: "Ventas del día" },
   { href: "/granizados/gastos", label: "Gastos" },
   { href: "/granizados/cierre", label: "Cierre de caja" },
+  { href: "/granizados/tripulacion", label: "Tripulación" },
   { href: "/granizados/ajustes", label: "Ajustes" },
 ];
 

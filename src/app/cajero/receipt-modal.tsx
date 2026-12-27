@@ -5,6 +5,7 @@ import { formatUSD, formatDateTime } from "@/lib/inventory";
 import { sendReceiptEmailAction, type Receipt, type FormState } from "./actions";
 import { buildReceiptHtml, tallaLabel } from "./receipt-html";
 import WearsAnchorLogo from "@/components/wears-logo";
+import CrewBox from "@/components/crew-box";
 
 const emailInitialState: FormState = {};
 
@@ -52,8 +53,8 @@ export default function ReceiptModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="relative w-full max-w-sm rounded-2xl bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 sm:items-center">
+      <div className="relative my-auto w-full max-w-sm rounded-2xl bg-white shadow-2xl">
         <button
           type="button"
           onClick={onClose}
@@ -116,6 +117,12 @@ export default function ReceiptModal({
             Atendido por {receipt.cashierName} · ¡Gracias por tu compra!
           </p>
         </div>
+
+        {receipt.saleRef && (
+          <div className="px-6 pb-4">
+            <CrewBox saleRef={receipt.saleRef} total={receipt.total} />
+          </div>
+        )}
 
         <div className="flex flex-col gap-3 border-t border-wears-tan/20 px-6 py-4">
           <div className="flex gap-2">

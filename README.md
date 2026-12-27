@@ -75,3 +75,27 @@ plataformas serverless (Vercel, etc.) se recomienda migrar a Postgres:
 La paleta de marca (cuero, negro, dorado) vive en
 `src/app/globals.css` (`--wears-*`). Ajusta esos valores para que
 coincidan exactamente con la identidad visual de Cueroswears.com.
+
+## Tripulación Wears (fidelización)
+
+Programa de millas para clientes: 1 milla por cada US$1, 7 rangos náuticos
+(Grumete → Capitán), regalo de 30 millas para los primeros 100, 20 millas por
+referido (cuando el invitado hace su primera compra) y reseñas con foto que
+se publican al aprobarlas.
+
+- **Caja de calzado y de granizados:** al guardar una venta aparece el recuadro
+  "Tripulación Wears": se escribe el WhatsApp del cliente, se inscribe si es
+  nuevo, se suman las millas de esa venta (una sola vez) y se abre WhatsApp con
+  la bienvenida lista. La pestaña **Tripulación** de la caja sirve para
+  inscribir sin compra y entregar premios.
+- **Clientes:** `/tripulacion` (registro, consulta con WhatsApp + número de
+  tripulante, rangos y reseñas) y `/tripulacion/mi?c=…` (su tarjeta, con
+  enlace firmado que llega en el mensaje de bienvenida).
+- **Administrador:** `/admin/tripulacion` (tripulantes, reseñas por aprobar,
+  fotos de premios) y el detalle de cada tripulante (historial, entrega de
+  premios y ajustes de millas).
+- **Dominio:** si `cueroswearsclub.store` se conecta a este proyecto, su
+  portada muestra `/tripulacion`. Define `CREW_PUBLIC_URL=https://cueroswearsclub.store`
+  para que los enlaces de WhatsApp usen ese dominio (por defecto usan
+  `https://www.aliadoswears.com/tripulacion`).
+- La migración `20261229120000_add_tripulacion_wears` solo crea tablas nuevas.

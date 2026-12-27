@@ -68,6 +68,8 @@ export type RegisterSaleResult = {
     cashierName: string;
     change: { currency: "USD" | "VES"; amount: number; amountUSD: number } | null;
     seals: number;
+    /** Referencia para sumar millas de la Tripulación Wears a esta venta. */
+    saleRef: string;
   };
 };
 
@@ -223,6 +225,7 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
     changeAmount = finalChangeCurrency === "VES" ? round2(sobra * rate) : sobra;
   }
 
+  let saleId = "";
   try {
     await prisma.$transaction(async (tx) => {
       const sale = await tx.granizadoSale.create({
@@ -237,6 +240,7 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
           changeAmountUSD,
         },
       });
+      saleId = sale.id;
       if (preparedLines.length) {
         await tx.granizadoSaleItem.createMany({
           data: preparedLines.map((l) => ({ ...l, saleId: sale.id })),
@@ -279,6 +283,7 @@ export async function registerGranizadoSale(input: RegisterSaleInput): Promise<R
           ? { currency: finalChangeCurrency!, amount: changeAmount!, amountUSD: changeAmountUSD! }
           : null,
       seals: sealsCount(preparedLines),
+      saleRef: `G:${saleId}`,
     },
   };
 }
@@ -303,6 +308,8 @@ export async function voidGranizadoSale(
       where: { id: saleId },
       data: { voided: true, voidReason: trimmed, voidedByUserId: session.userId, voidedAt: new Date() },
     });
+    // Si la venta sumó millas de la Tripulación Wears, se descuentan.
+    await tx.crewMilesEntry.deleteMany({ where: { saleRef: `G:${saleId}` } });
     // Las botellas vendidas en la venta anulada vuelven al inventario.
     for (const item of sale.items) {
       await tx.granizadoDrink.update({

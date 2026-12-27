@@ -1,0 +1,181 @@
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import { crewPublicUrl, loadMember, memberIdFromToken, memberView } from "@/lib/crew";
+import { CREW_RANKS, REFERRAL_MILES, birthdayLabel, waLink } from "@/lib/crew-ranks";
+import { CrewIcon, RankBadge, RewardTile } from "@/components/crew-icons";
+import WearsAnchorLogo from "@/components/wears-logo";
+import { BirthdayForm, ReviewForm } from "./card-forms";
+
+
+const KIND_LABEL: Record<string, string> = { COMPRA: "Compra", REGALO: "Regalo", REFERIDO: "Referido", AJUSTE: "Ajuste" };
+
+export default async function MiTarjetaPage({ searchParams }: { searchParams: Promise<{ c?: string; nuevo?: string }> }) {
+  const { c, nuevo } = await searchParams;
+  const id = memberIdFromToken(c);
+  const m = id ? await loadMember({ id }) : null;
+
+  if (!m || !c) {
+    return (
+      <main className="mx-auto w-full max-w-lg px-4 py-16 text-center">
+        <h1 className="text-2xl font-extrabold">No encontramos tu tarjeta</h1>
+        <p className="mt-2 text-wears-espresso/70">Abre el enlace que te llegó por WhatsApp o entra con tu número de tripulante.</p>
+        <Link href="/tripulacion" className="mt-6 inline-flex min-h-[48px] items-center rounded-xl bg-wears-black px-5 font-bold text-wears-cream">
+          Ir a la Tripulación
+        </Link>
+      </main>
+    );
+  }
+
+  const v = memberView(m);
+  const [photos, review] = await Promise.all([
+    prisma.crewRewardPhoto.findMany(),
+    prisma.crewReview.findUnique({ where: { memberId: m.id } }),
+  ]);
+  const photoMap = Object.fromEntries(photos.map((p) => [p.rewardId, p.url]));
+  const until = new Date(v.until).toLocaleDateString("es-VE", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Caracas" });
+  const invite = `¡Te invito a la Tripulación Wears! Por cada US$1 que gastas en Wears ganas 1 milla y desbloqueas premios. Regístrate con mi enlace y cuando hagas tu primera compra los dos ganamos ${REFERRAL_MILES} millas: ${crewPublicUrl()}?ref=${v.phone}`;
+
+  return (
+    <>
+      <header className="bg-wears-black text-wears-cream">
+        <div className="mx-auto max-w-3xl px-4 pb-8 pt-6 sm:px-6">
+          <Link href="/tripulacion" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.3em] text-wears-tan">
+            <WearsAnchorLogo className="h-7 w-7" /> Tripulación Wears
+          </Link>
+          {nuevo && (
+            <p className="mt-4 rounded-xl bg-emerald-700/30 px-4 py-2 text-sm">
+              ¡Bienvenido a bordo! Guarda este enlace: es tu tarjeta de tripulante.
+            </p>
+          )}
+          <p className="mt-6 text-lg text-wears-sand/70">Tripulante {v.numberLabel}</p>
+          <div className="mt-1 flex items-center gap-4">
+            <RankBadge icon={CREW_RANKS[v.level].icon} size="lg" />
+            <div>
+              <p className="text-sm text-wears-sand/70">Hola, {v.firstName}</p>
+              <h1 className="text-4xl font-extrabold text-wears-tan">{v.rankName}</h1>
+            </div>
+          </div>
+
+          <div className="mt-6 flex items-center overflow-x-auto py-1" aria-label="Tu ruta de rangos">
+            {CREW_RANKS.map((r, i) => (
+              <div key={r.name} className="flex flex-1 items-center last:flex-none">
+                <span
+                  title={r.name}
+                  className={`flex shrink-0 items-center justify-center rounded-full ${
+                    i === v.level ? "h-12 w-12 ring-4 ring-wears-tan/40" : "h-9 w-9"
+                  } ${i <= v.level ? "bg-[radial-gradient(circle_at_35%_30%,#F1D58A,#B8892E)] text-wears-black" : "bg-white/10 text-wears-sand/40"}`}
+                >
+                  <CrewIcon id={r.icon} className={i === v.level ? "h-7 w-7" : "h-5 w-5"} strokeWidth={2} />
+                </span>
+                {i < CREW_RANKS.length - 1 && <span className={`h-[3px] min-w-3 flex-1 ${i < v.level ? "bg-wears-tan" : "bg-white/15"}`} />}
+              </div>
+            ))}
+          </div>
+
+          <p className="mt-6">
+            <span className="text-5xl font-extrabold">{v.yearMiles.toLocaleString("es-VE")}</span>{" "}
+            <span className="text-wears-sand/70">millas en los últimos 12 meses</span>
+          </p>
+          <div className="mt-3 h-3 overflow-hidden rounded-full bg-white/15">
+            <div className="h-full rounded-full bg-wears-tan" style={{ width: `${v.progress}%` }} />
+          </div>
+          <p className="mt-2 text-sm text-wears-sand/70">
+            {v.nextName ? (
+              <>Te faltan <b className="text-wears-cream">{v.nextMissing}</b> millas para <b className="text-wears-cream">{v.nextName}</b>. </>
+            ) : (
+              "Llegaste al rango más alto. "
+            )}
+            Tu rango vale hasta el {until}.
+          </p>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+        <h2 className="text-2xl font-extrabold">Tus premios</h2>
+        <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
+          {v.rewards.map((r) => (
+            <RewardTile key={r.id} id={r.id} label={r.short} photoUrl={photoMap[r.id]}>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                  r.available === false ? "border-wears-tan/40 text-wears-espresso/50" : "border-emerald-600 text-emerald-700"
+                }`}
+              >
+                {r.available === null
+                  ? "Activo"
+                  : r.available
+                    ? r.once === "bday" ? "Disponible este mes" : "Disponible"
+                    : r.once === "bday"
+                      ? v.birthday ? "En tu mes" : "Falta tu cumpleaños"
+                      : "Ya lo recibiste"}
+              </span>
+            </RewardTile>
+          ))}
+        </div>
+        <p className="mt-3 text-sm text-wears-espresso/60">Pide tus premios disponibles en la caja del Club Wears.</p>
+
+        <section className="mt-8 rounded-2xl border border-wears-tan/30 bg-white p-5">
+          <h2 className="text-xl font-extrabold">Tu cumpleaños</h2>
+          {v.birthday ? (
+            <p className="mt-1 text-wears-espresso/70">
+              Te esperamos con un regalo el {birthdayLabel(v.birthday)}.
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 mt-1 text-wears-espresso/70">Déjanos tu día para enviarte un regalo de nuestra parte.</p>
+              <BirthdayForm token={c} />
+            </>
+          )}
+        </section>
+
+        <section className="mt-5 rounded-2xl bg-wears-black p-5 text-wears-cream">
+          <h2 className="text-xl font-extrabold">Invita a un tripulante</h2>
+          <p className="mb-4 mt-1 text-wears-sand/80">
+            Cuando tu invitado haga su primera compra, cada uno recibe {REFERRAL_MILES} millas.
+          </p>
+          <a
+            href={waLink(null, invite)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[52px] items-center rounded-xl bg-[#1FA855] px-5 font-bold text-white"
+          >
+            Invitar por WhatsApp
+          </a>
+        </section>
+
+        {v.history.length > 0 && (
+          <section className="mt-5 rounded-2xl border border-wears-tan/30 bg-white p-5">
+            <h2 className="text-xl font-extrabold">Tus últimas millas</h2>
+            <ul className="mt-3 divide-y divide-wears-tan/20">
+              {v.history.map((h) => (
+                <li key={h.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span>
+                    {h.note || KIND_LABEL[h.kind]}
+                    <span className="block text-xs text-wears-espresso/60">
+                      {KIND_LABEL[h.kind]} · {new Date(h.at).toLocaleDateString("es-VE", { timeZone: "America/Caracas" })}
+                    </span>
+                  </span>
+                  <b className={h.miles < 0 ? "text-red-600" : "text-wears-gold"}>
+                    {h.miles > 0 ? "+" : ""}
+                    {h.miles}
+                  </b>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className="mt-5 rounded-2xl border border-wears-tan/30 bg-white p-5">
+          <h2 className="text-xl font-extrabold">{review ? "Actualiza tu reseña" : "Deja tu reseña"}</h2>
+          <p className="mb-3 mt-1 text-wears-espresso/70">
+            {review?.status === "APROBADA"
+              ? "Tu reseña ya está publicada. Si la cambias, la revisamos de nuevo."
+              : review
+                ? "Recibimos tu reseña y la estamos revisando."
+                : "Cuéntanos tu experiencia y, si quieres, sube una foto con tu producto Wears."}
+          </p>
+          <ReviewForm token={c} />
+        </section>
+      </main>
+    </>
+  );
+}
