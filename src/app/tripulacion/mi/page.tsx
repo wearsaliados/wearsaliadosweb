@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { crewPublicUrl, loadMember, memberCardUrl, memberIdFromToken, memberView } from "@/lib/crew";
+import { headers } from "next/headers";
+import type { Metadata } from "next";
+import { crewPublicUrl, loadMember, memberCardUrlForHost, memberIdFromToken, memberView } from "@/lib/crew";
 import { CREW_RANKS, REFERRAL_MILES, birthdayLabel, waLink } from "@/lib/crew-ranks";
 import { CrewIcon, RankBadge, RewardTile } from "@/components/crew-icons";
 import WearsAnchorLogo from "@/components/wears-logo";
@@ -8,6 +10,8 @@ import { ProfileForm, ReviewForm } from "./card-forms";
 
 
 const KIND_LABEL: Record<string, string> = { COMPRA: "Compra", REGALO: "Regalo", REFERIDO: "Referido", AJUSTE: "Ajuste" };
+
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function MiTarjetaPage({ searchParams }: { searchParams: Promise<{ c?: string; nuevo?: string }> }) {
   const { c, nuevo } = await searchParams;
@@ -33,11 +37,26 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
   ]);
   const photoMap = Object.fromEntries(photos.map((p) => [p.rewardId, p.url]));
   const until = new Date(v.until).toLocaleDateString("es-VE", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Caracas" });
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  const myUrl = memberCardUrlForHost(v.id, host, proto);
   const selfLink = waLink(
     v.phone,
-    `Mi tarjeta de la Tripulación Wears (${v.numberLabel}): ${memberCardUrl(v.id)}`
+    [`⚓ *Mi tarjeta · Tripulación Wears*`, ``, `🎫 Tripulante *${v.numberLabel}* · ${v.rankName}`, `Mis millas y mis premios 👇`, myUrl].join("\n")
   );
-  const invite = `¡Te invito a la Tripulación Wears! Por cada US$1 que gastas en Wears ganas 1 milla y desbloqueas premios. Regístrate con mi enlace y cuando hagas tu primera compra los dos ganamos ${REFERRAL_MILES} millas: ${crewPublicUrl()}?ref=${v.phone}`;
+  const publicBase = host
+    ? /cueroswearsclub\.store$/i.test(host)
+      ? `${proto}://${host}`
+      : `${proto}://${host}/tripulacion`
+    : crewPublicUrl();
+  const invite = [
+    `⚓ *¡Te invito a la Tripulación Wears!*`,
+    ``,
+    `Por cada US$1 en Wears ganas 1 milla y desbloqueas premios 🎁`,
+    `Regístrate con mi enlace y con tu primera compra *los dos ganamos ${REFERRAL_MILES} millas* 🤝`,
+    `${publicBase}?ref=${v.phone}`,
+  ].join("\n");
 
   return (
     <>
@@ -75,18 +94,18 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
             </div>
           </div>
 
-          <div className="mt-6 flex items-center overflow-x-auto py-1" aria-label="Tu ruta de rangos">
+          <div className="mt-6 flex items-center px-1 py-2" aria-label="Tu ruta de rangos">
             {CREW_RANKS.map((r, i) => (
               <div key={r.name} className="flex flex-1 items-center last:flex-none">
                 <span
                   title={r.name}
                   className={`flex shrink-0 items-center justify-center rounded-full ${
-                    i === v.level ? "h-12 w-12 ring-4 ring-wears-tan/40" : "h-9 w-9"
+                    i === v.level ? "h-11 w-11 ring-[3px] ring-wears-tan/40" : "h-8 w-8"
                   } ${i <= v.level ? "bg-[radial-gradient(circle_at_35%_30%,#F1D58A,#B8892E)] text-wears-black" : "bg-white/10 text-wears-sand/40"}`}
                 >
-                  <CrewIcon id={r.icon} className={i === v.level ? "h-7 w-7" : "h-5 w-5"} strokeWidth={2} />
+                  <CrewIcon id={r.icon} className={i === v.level ? "h-6 w-6" : "h-[18px] w-[18px]"} strokeWidth={2} />
                 </span>
-                {i < CREW_RANKS.length - 1 && <span className={`h-[3px] min-w-3 flex-1 ${i < v.level ? "bg-wears-tan" : "bg-white/15"}`} />}
+                {i < CREW_RANKS.length - 1 && <span className={`h-[3px] min-w-2 flex-1 ${i < v.level ? "bg-wears-tan" : "bg-white/15"}`} />}
               </div>
             ))}
           </div>

@@ -1,10 +1,20 @@
 import type { Metadata } from "next";
 import WearsAnchorLogo from "@/components/wears-logo";
 
+const description =
+  "El programa de fidelización de Wears: cada US$1 en Wears es 1 milla. Sube de rango, de Grumete a Capitán, y desbloquea premios.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(new URL(process.env.CREW_PUBLIC_URL || "https://www.aliadoswears.com").origin),
   title: "Tripulación Wears — Cueros Wears Club",
-  description:
-    "El programa de fidelización de Wears: cada US$1 en Wears es 1 milla. Sube de rango, de Grumete a Capitán, y desbloquea premios.",
+  description,
+  openGraph: {
+    title: "Tripulación Wears ⚓",
+    description,
+    siteName: "Cueros Wears Club",
+    locale: "es_VE",
+    type: "website",
+  },
 };
 
 export default function TripulacionLayout({ children }: { children: React.ReactNode }) {

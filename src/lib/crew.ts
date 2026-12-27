@@ -301,61 +301,93 @@ export async function deliverReward(memberId: string, rewardId: string, userId: 
 // Mensajes de WhatsApp (el cajero los envía con un toque)
 // ---------------------------------------------------------------------------
 
-export function welcomeMessage(v: MemberView, opts: { gift: boolean; referrerName?: string | null }) {
-  return [
-    `¡Hola ${v.firstName}! Te damos la bienvenida a la Tripulación Wears.`,
-    `Eres el tripulante *${v.numberLabel}* y ya eres *${v.rankName}* con ${v.yearMiles} millas (1 milla = US$1).`,
-    opts.gift ? `Incluye ${WELCOME_GIFT_MILES} millas de regalo por ser de los primeros ${WELCOME_GIFT_LIMIT}.` : "",
-    opts.referrerName ? `Tú y ${opts.referrerName} ganaron ${REFERRAL_MILES} millas cada uno por la invitación.` : "",
-    `Tu granizado Grumete va por nosotros.`,
-    ``,
-    `Déjanos tu fecha de cumpleaños para enviarte un regalo en tu día especial y tu correo para recibir promociones, eventos y descuentos. Mira tus premios aquí: ${memberCardUrl(v.id)}`,
-    ``,
-    `Att. Wears`,
-  ]
+/** Une líneas de un mensaje sin dejar líneas vacías repetidas. */
+function lines(parts: (string | false | null | undefined)[]) {
+  return parts
+    .filter((l): l is string => typeof l === "string")
     .filter((l, i, a) => l !== "" || (a[i - 1] ?? "") !== "")
     .join("\n");
 }
 
-export function rankUpMessage(v: MemberView) {
-  const unlocked = CREW_RANKS[v.level].rewards.map((r) => r.label).join(", ");
-  return [
-    `¡Felicidades ${v.firstName}! Subiste a *${v.rankName}* en la Tripulación Wears.`,
-    `Desbloqueaste: ${unlocked}.`,
-    `Llevas ${v.yearMiles} millas este año. Mira tus premios: ${memberCardUrl(v.id)}`,
+export function welcomeMessage(v: MemberView, opts: { gift: boolean; referrerName?: string | null }) {
+  return lines([
+    `⚓ *¡${v.firstName}, te damos la bienvenida a la Tripulación Wears!*`,
     ``,
-    `Att. Wears`,
-  ].join("\n");
+    `🎫 Tripulante *${v.numberLabel}*`,
+    `🏅 Rango *${v.rankName}* · ${v.yearMiles} millas`,
+    opts.gift && `🎉 Incluye ${WELCOME_GIFT_MILES} millas de regalo por ser de los primeros ${WELCOME_GIFT_LIMIT}`,
+    opts.referrerName && `🤝 Tú y ${opts.referrerName} ganaron ${REFERRAL_MILES} millas cada uno`,
+    `🍧 Tu granizado Grumete va por nosotros`,
+    ``,
+    `🎂 Déjanos tu cumpleaños y tu correo para recibir tu regalo y nuestras promociones:`,
+    memberCardUrl(v.id),
+    ``,
+    `_1 milla = US$1 en Wears_`,
+    `*Att. Wears*`,
+  ]);
+}
+
+export function rankUpMessage(v: MemberView) {
+  return lines([
+    `⚓ *¡Felicidades ${v.firstName}! Subiste a ${v.rankName}*`,
+    ``,
+    `🔓 Desbloqueaste:`,
+    ...CREW_RANKS[v.level].rewards.map((r) => `   • ${r.label}`),
+    ``,
+    `🏅 Llevas *${v.yearMiles} millas* este año`,
+    `Mira tus premios 👇`,
+    memberCardUrl(v.id),
+    ``,
+    `*Att. Wears*`,
+  ]);
 }
 
 export function summaryMessage(v: MemberView, miles: number) {
-  return [
-    `Hola ${v.firstName}, sumaste ${miles} millas en Wears.`,
-    `Llevas ${v.yearMiles} millas y eres *${v.rankName}*.${v.nextName ? ` Te faltan ${v.nextMissing} para ${v.nextName}.` : ""}`,
-    `Tus premios: ${memberCardUrl(v.id)}`,
+  return lines([
+    `⚓ *¡Gracias por tu compra, ${v.firstName}!*`,
     ``,
-    `Att. Wears`,
-  ].join("\n");
+    `✨ Sumaste *+${miles} millas*`,
+    `🏅 Llevas *${v.yearMiles} millas* · Rango *${v.rankName}*`,
+    v.nextName && `🧭 Te faltan ${v.nextMissing} para *${v.nextName}*`,
+    ``,
+    `Tus premios 👇`,
+    memberCardUrl(v.id),
+    ``,
+    `*Att. Wears*`,
+  ]);
 }
 
 export function referrerMessage(r: MemberView, invitedName: string) {
-  return [
-    `¡Hola ${r.firstName}! ${invitedName} se unió a la Tripulación Wears con tu invitación y ganaste ${REFERRAL_MILES} millas.`,
-    `Ya llevas ${r.yearMiles} millas y eres *${r.rankName}*.`,
+  return lines([
+    `⚓ *¡${r.firstName}, ganaste ${REFERRAL_MILES} millas!*`,
     ``,
-    `Att. Wears`,
-  ].join("\n");
+    `🤝 ${invitedName} se unió a la Tripulación Wears con tu invitación.`,
+    `🏅 Ya llevas *${r.yearMiles} millas* · Rango *${r.rankName}*`,
+    ``,
+    `Mira tus premios 👇`,
+    memberCardUrl(r.id),
+    ``,
+    `*Att. Wears*`,
+  ]);
 }
 
-export function cardLinkMessage(firstName: string, id: string) {
-  return [
-    `Hola ${firstName}, este es el enlace de tu tarjeta de la Tripulación Wears:`,
-    memberCardUrl(id),
+export function cardLinkMessage(firstName: string, id: string, url = memberCardUrl(id)) {
+  return lines([
+    `⚓ *${firstName}, aquí está tu tarjeta de la Tripulación Wears*`,
     ``,
-    `Ahí ves tu rango, tus millas y tus premios. Es personal: no lo compartas.`,
+    `🏅 Tu rango, tus millas y tus premios 👇`,
+    url,
     ``,
-    `Att. Wears`,
-  ].join("\n");
+    `🔒 _Es personal: no la compartas._`,
+    `*Att. Wears*`,
+  ]);
+}
+
+/** Enlace de la tarjeta en el mismo dominio donde se está viendo la página. */
+export function memberCardUrlForHost(id: string, host: string | null, proto = "https") {
+  if (!host) return memberCardUrl(id);
+  const base = /cueroswearsclub\.store$/i.test(host) ? `${proto}://${host}` : `${proto}://${host}/tripulacion`;
+  return `${base}/mi?c=${memberToken(id)}`;
 }
 
 /** Número de WhatsApp de Wears al que el cliente puede escribir. */
