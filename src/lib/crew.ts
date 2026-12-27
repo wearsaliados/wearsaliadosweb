@@ -140,7 +140,14 @@ export type NewMemberInput = {
   lastName: string;
   refPhone?: string;
   createdByUserId?: string | null;
+  source?: string | null;
 };
+
+/** Etiqueta de origen segura: minúsculas, números y guiones (máx. 40). */
+export function cleanSource(raw: string | null | undefined) {
+  const s = String(raw ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
+  return s || null;
+}
 
 /**
  * Inscribe a un tripulante: le da su número, el regalo de la campaña
@@ -179,6 +186,7 @@ export async function createMember(input: NewMemberInput) {
             levelUntil: new Date(Date.now() + YEAR_MS),
             referredById,
             createdByUserId: input.createdByUserId ?? null,
+            source: cleanSource(input.source),
           },
         });
         const gift = number <= WELCOME_GIFT_LIMIT;

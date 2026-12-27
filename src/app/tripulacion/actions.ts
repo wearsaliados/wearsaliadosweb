@@ -25,6 +25,7 @@ export async function registerOnline(_prev: PublicFormState, formData: FormData)
       firstName: String(formData.get("firstName") ?? ""),
       lastName: String(formData.get("lastName") ?? ""),
       refPhone: String(formData.get("refPhone") ?? ""),
+      source: String(formData.get("origen") ?? "") || "web",
     });
     token = memberToken(res.member.id);
   } catch (err) {

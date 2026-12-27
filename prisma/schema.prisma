@@ -558,6 +558,8 @@ model CrewMember {
   /// Correo para promociones, eventos y descuentos (lo deja el cliente en su tarjeta).
   email           String?
   emailOptIn      Boolean   @default(false)
+  /// De dónde llegó: "caja", "web" o la etiqueta del enlace (?origen=qr-vinil).
+  source          String?
   /// Rango guardado (0 Grumete … 6 Capitán) y hasta cuándo vale.
   level           Int       @default(0)
   levelUntil      DateTime

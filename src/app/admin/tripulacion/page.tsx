@@ -41,6 +41,13 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
     .sort((a, b) => b.st.yearMiles - a.st.yearMiles);
 
   const byLevel = CREW_RANKS.map((_, i) => rows.filter((r) => r.st.level === i).length);
+  const bySource = Object.entries(
+    rows.reduce<Record<string, number>>((acc, r) => {
+      const k = r.m.source ?? "sin dato";
+      acc[k] = (acc[k] ?? 0) + 1;
+      return acc;
+    }, {})
+  ).sort((a, b) => Number(b[1]) - Number(a[1]));
   const birthdays = rows.filter((r) => isBirthdayMonth(r.m.birthday, now)).length;
   const needle = q.trim().toLowerCase();
   const digits = needle.replace(/\D/g, "");
@@ -87,6 +94,23 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
           </div>
         ))}
       </div>
+
+      {bySource.length > 0 && (
+        <section className="rounded-xl border border-wears-tan/30 bg-white p-4">
+          <h2 className="text-sm font-semibold">¿De dónde llegan?</h2>
+          <p className="mb-3 text-xs text-wears-espresso/60">
+            Para medir un QR o una publicación, usa un enlace con su etiqueta, por ejemplo{" "}
+            <code>{crewPublicUrl()}?origen=qr-vinil</code>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {bySource.map(([k, n]) => (
+              <span key={k} className="rounded-full bg-wears-sand/60 px-3 py-1 text-sm">
+                {k}: <b>{n}</b>
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
 
       {reviews.length > 0 && (
         <section>

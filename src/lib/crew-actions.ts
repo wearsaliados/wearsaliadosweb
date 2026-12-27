@@ -70,6 +70,7 @@ export async function crewAward(input: CrewAwardInput): Promise<CrewAwardResult>
         lastName: input.lastName ?? "",
         refPhone: input.refPhone,
         createdByUserId: session.userId,
+        source: "caja",
       });
       created = res.created;
       gift = res.gift;

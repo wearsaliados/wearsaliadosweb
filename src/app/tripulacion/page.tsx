@@ -1,13 +1,17 @@
 import { prisma } from "@/lib/prisma";
-import { crewCounts } from "@/lib/crew";
+import { cleanSource, crewCounts } from "@/lib/crew";
 import { REFERRAL_MILES, WELCOME_GIFT_LIMIT, WELCOME_GIFT_MILES, normalizePhone, prettyPhone } from "@/lib/crew-ranks";
 import WearsAnchorLogo from "@/components/wears-logo";
 import CrewLadder from "./ladder";
 import { OpenCardForm, RegisterForm } from "./forms";
 
 
-export default async function TripulacionPage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
-  const { ref } = await searchParams;
+export default async function TripulacionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ref?: string; origen?: string }>;
+}) {
+  const { ref, origen } = await searchParams;
   const refDigits = ref ? normalizePhone(ref) : "";
   const [counts, photos, reviews] = await Promise.all([
     crewCounts(),
@@ -80,7 +84,7 @@ export default async function TripulacionPage({ searchParams }: { searchParams: 
           <section className="rounded-2xl border border-wears-tan/30 bg-white p-5">
             <h2 className="text-2xl font-extrabold">Únete a la tripulación</h2>
             <p className="mb-4 mt-1 text-sm text-wears-espresso/70">Tu primer granizado Grumete va por nosotros.</p>
-            <RegisterForm refPhone={refDigits ? prettyPhone(refDigits) : undefined} />
+            <RegisterForm refPhone={refDigits ? prettyPhone(refDigits) : undefined} origen={cleanSource(origen) ?? (refDigits ? "referido" : undefined)} />
           </section>
           <section className="rounded-2xl border border-wears-tan/30 bg-white p-5">
             <h2 className="text-2xl font-extrabold">Ya soy tripulante</h2>

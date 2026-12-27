@@ -6,6 +6,7 @@ import { CREW_RANKS, REWARD_BY_ID, birthdayLabel, prettyPhone } from "@/lib/crew
 import { RankBadge } from "@/components/crew-icons";
 import { adminDeliverReward } from "../actions";
 import AdjustForm from "../adjust-form";
+import DeleteMemberForm from "../delete-form";
 
 
 const KIND_LABEL: Record<string, string> = { COMPRA: "Compra", REGALO: "Regalo", REFERIDO: "Referido", AJUSTE: "Ajuste" };
@@ -39,6 +40,7 @@ export default async function AdminTripulanteDetalle({ params }: { params: Promi
             {prettyPhone(v.phone)} · Correo: {m.email ?? "sin registrar"}
             {m.email && !m.emailOptIn && " (no quiere promociones)"} · Cumpleaños: {birthdayLabel(v.birthday) ?? "sin registrar"}
             {m.referredBy && <> · Invitado por {m.referredBy.firstName}</>}
+            {m.source && <> · Llegó por: {m.source}</>}
           </p>
           <a href={memberCardUrl(v.id)} target="_blank" rel="noopener noreferrer" className="text-sm text-wears-gold underline">
             Abrir su tarjeta
@@ -100,6 +102,13 @@ export default async function AdminTripulanteDetalle({ params }: { params: Promi
           ))}
           {m.entries.length === 0 && <li className="py-2 text-wears-espresso/60">Sin movimientos.</li>}
         </ul>
+      </section>
+      <section className="rounded-xl border border-red-200 bg-red-50/50 p-5">
+        <h2 className="mb-1 font-semibold text-red-700">Eliminar tripulante</h2>
+        <p className="mb-3 text-xs text-wears-espresso/70">
+          Para registros de prueba o duplicados. Se borran sus millas, premios y reseña, y no se puede deshacer.
+        </p>
+        <DeleteMemberForm memberId={v.id} />
       </section>
     </div>
   );

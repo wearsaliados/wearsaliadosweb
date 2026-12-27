@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { crewPublicUrl, loadMember, memberIdFromToken, memberView } from "@/lib/crew";
+import { crewPublicUrl, loadMember, memberCardUrl, memberIdFromToken, memberView } from "@/lib/crew";
 import { CREW_RANKS, REFERRAL_MILES, birthdayLabel, waLink } from "@/lib/crew-ranks";
 import { CrewIcon, RankBadge, RewardTile } from "@/components/crew-icons";
 import WearsAnchorLogo from "@/components/wears-logo";
@@ -33,6 +33,10 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
   ]);
   const photoMap = Object.fromEntries(photos.map((p) => [p.rewardId, p.url]));
   const until = new Date(v.until).toLocaleDateString("es-VE", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Caracas" });
+  const selfLink = waLink(
+    v.phone,
+    `Mi tarjeta de la Tripulación Wears (${v.numberLabel}): ${memberCardUrl(v.id)}`
+  );
   const invite = `¡Te invito a la Tripulación Wears! Por cada US$1 que gastas en Wears ganas 1 milla y desbloqueas premios. Regístrate con mi enlace y cuando hagas tu primera compra los dos ganamos ${REFERRAL_MILES} millas: ${crewPublicUrl()}?ref=${v.phone}`;
 
   return (
@@ -47,9 +51,20 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
             <img src="/brand/wears-script-cream.png" alt="Wears" width={1200} height={270} className="h-8 w-auto" />
           </div>
           {nuevo && (
-            <p className="mt-4 rounded-xl bg-emerald-700/30 px-4 py-2 text-sm">
-              ¡Bienvenido a bordo! Guarda este enlace: es tu tarjeta de tripulante.
-            </p>
+            <div className="mt-5 rounded-2xl bg-emerald-700/25 p-4">
+              <p className="font-semibold">¡Bienvenido a bordo!</p>
+              <p className="mt-1 text-sm text-wears-sand/85">
+                Esta es tu tarjeta de tripulante. Guárdala en tu WhatsApp para abrirla cuando quieras.
+              </p>
+              <a
+                href={selfLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 flex min-h-[48px] items-center justify-center rounded-xl bg-[#1FA855] px-4 font-bold text-white"
+              >
+                Guardar mi tarjeta en mi WhatsApp
+              </a>
+            </div>
           )}
           <p className="mt-6 text-lg text-wears-sand/70">Tripulante {v.numberLabel}</p>
           <div className="mt-1 flex items-center gap-4">
@@ -95,6 +110,21 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
       </header>
 
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+        {(!v.birthday || !v.email) && (
+          <section className="mb-8 rounded-2xl border-2 border-wears-gold bg-white p-5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-wears-gold/15 text-wears-gold">
+                <CrewIcon id="cumple" className="h-6 w-6" />
+              </span>
+              <h2 className="text-xl font-extrabold leading-tight">Completa tu perfil y recibe tu regalo de cumpleaños</h2>
+            </div>
+            <p className="mb-4 mt-2 text-sm text-wears-espresso/70">
+              Te toma 10 segundos. Así no te pierdes tu regalo ni nuestras promociones, eventos y descuentos.
+            </p>
+            <ProfileForm token={c} needBirthday={!v.birthday} needEmail={!v.email} />
+          </section>
+        )}
+
         <h2 className="text-2xl font-extrabold">Tus premios</h2>
         <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
           {v.rewards.map((r) => (
@@ -117,18 +147,6 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
         </div>
         <p className="mt-3 text-sm text-wears-espresso/60">Pide tus premios disponibles en la caja del Club Wears.</p>
 
-        <section className="mt-8 rounded-2xl border border-wears-tan/30 bg-white p-5">
-          <h2 className="text-xl font-extrabold">Tu perfil de tripulante</h2>
-          {v.birthday && <p className="mt-1 text-wears-espresso/70">Te esperamos con un regalo el {birthdayLabel(v.birthday)}.</p>}
-          {v.email && <p className="mt-1 text-wears-espresso/70">Te escribiremos a {v.email}.</p>}
-          {(!v.birthday || !v.email) && (
-            <>
-              <p className="mb-4 mt-1 text-wears-espresso/70">Completa tus datos para no perderte tu regalo de cumpleaños ni nuestras promociones.</p>
-              <ProfileForm token={c} needBirthday={!v.birthday} needEmail={!v.email} />
-            </>
-          )}
-        </section>
-
         <section className="mt-5 rounded-2xl bg-wears-black p-5 text-wears-cream">
           <h2 className="text-xl font-extrabold">Invita a un tripulante</h2>
           <p className="mb-4 mt-1 text-wears-sand/80">
@@ -143,6 +161,14 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
             Invitar por WhatsApp
           </a>
         </section>
+
+        {v.birthday && v.email && (
+          <section className="mt-5 rounded-2xl border border-wears-tan/30 bg-white p-5 text-sm text-wears-espresso/80">
+            <h2 className="mb-1 text-xl font-extrabold text-wears-black">Tu perfil de tripulante</h2>
+            <p>Te esperamos con un regalo el {birthdayLabel(v.birthday)}.</p>
+            <p>Te escribiremos a {v.email}.</p>
+          </section>
+        )}
 
         {v.history.length > 0 && (
           <section className="mt-5 rounded-2xl border border-wears-tan/30 bg-white p-5">

@@ -17,7 +17,7 @@ export async function GET() {
     const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
     return `"${safe.replace(/"/g, '""')}"`;
   };
-  const header = ["Número", "Nombre", "Apellido", "WhatsApp", "Correo", "Acepta promociones", "Cumpleaños", "Rango", "Millas 12 meses", "Inscrito"];
+  const header = ["Número", "Nombre", "Apellido", "WhatsApp", "Correo", "Acepta promociones", "Cumpleaños", "Rango", "Millas 12 meses", "Origen", "Inscrito"];
   const rows = members.map((m) => {
     const st = crewStatus(m, m.entries, now);
     return [
@@ -30,6 +30,7 @@ export async function GET() {
       birthdayLabel(m.birthday) ?? "",
       CREW_RANKS[st.level].name,
       st.yearMiles,
+      m.source ?? "",
       m.createdAt.toISOString().slice(0, 10),
     ];
   });

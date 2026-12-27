@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { put } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
@@ -82,4 +83,13 @@ export async function adminDeliverReward(memberId: string, rewardId: string) {
     // Ya estaba entregado (doble toque): no hay nada que hacer.
   }
   refresh(memberId);
+}
+
+/** Elimina a un tripulante (por ejemplo, registros de prueba) con todo su historial. */
+export async function deleteMember(memberId: string, _prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  await requireAdmin();
+  if (formData.get("confirm") !== "ELIMINAR") return { error: "Escribe ELIMINAR para confirmar." };
+  await prisma.crewMember.delete({ where: { id: memberId } });
+  refresh();
+  redirect("/admin/tripulacion");
 }

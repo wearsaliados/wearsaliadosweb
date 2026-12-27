@@ -7,10 +7,11 @@ const initial: PublicFormState = {};
 const input = "min-h-[48px] w-full min-w-0 rounded-xl border border-wears-tan/40 bg-white px-3 text-base";
 const label = "mb-1 block text-sm font-medium text-wears-espresso/80";
 
-export function RegisterForm({ refPhone }: { refPhone?: string }) {
+export function RegisterForm({ refPhone, origen }: { refPhone?: string; origen?: string }) {
   const [state, action, pending] = useActionState(registerOnline, initial);
   return (
     <form action={action} className="flex flex-col gap-3">
+      <input type="hidden" name="origen" value={origen ?? ""} />
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={label} htmlFor="reg-first">Nombre</label>
