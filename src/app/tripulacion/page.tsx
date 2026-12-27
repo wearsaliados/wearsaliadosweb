@@ -29,19 +29,25 @@ export default async function TripulacionPage({ searchParams }: { searchParams: 
             <WearsAnchorLogo className="h-10 w-10" />
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-wears-tan">Cueros Wears Club</p>
           </div>
-          <h1 className="mt-5 text-4xl font-extrabold leading-tight sm:text-5xl">Tripulación Wears</h1>
-          <p className="mt-3 max-w-xl text-lg text-wears-sand/80">
+          <h1 className="mt-5 flex flex-wrap items-end gap-x-3 gap-y-1 text-4xl font-extrabold leading-none sm:text-5xl">
+            <span>Tripulación</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/wears-script-cream.png"
+              alt="Wears"
+              width={1200}
+              height={270}
+              className="h-[1.9em] w-auto translate-y-[0.1em] sm:h-[1.5em]"
+            />
+          </h1>
+          <p className="mt-5 max-w-xl text-lg text-wears-sand/80">
             Cada dólar que gastas en Wears es <b className="text-wears-tan">1 milla</b>. Sube de rango, de Grumete a
             Capitán, y desbloquea premios que se van sumando.
           </p>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-            <p className="inline-flex items-baseline gap-2 rounded-full border border-wears-tan/60 px-4 py-1.5">
-              <b className="text-2xl text-wears-tan">{counts.total.toLocaleString("es-VE")}</b>
-              <span className="text-sm">tripulantes a bordo</span>
-            </p>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/wears-script-cream.png" alt="Wears" width={1200} height={270} className="ml-auto h-12 w-auto sm:h-16" />
-          </div>
+          <p className="mt-5 inline-flex items-baseline gap-2 rounded-full border border-wears-tan/60 px-4 py-1.5">
+            <b className="text-2xl text-wears-tan">{counts.total.toLocaleString("es-VE")}</b>
+            <span className="text-sm">tripulantes a bordo</span>
+          </p>
         </div>
       </header>
 
