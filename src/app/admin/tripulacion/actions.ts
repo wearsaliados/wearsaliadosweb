@@ -6,7 +6,7 @@ import { put } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { deliverReward } from "@/lib/crew";
-import { REWARD_BY_ID, crewStatus } from "@/lib/crew-ranks";
+import { REWARD_BY_ID, crewNumber, crewStatus, isValidPhone, normalizePhone } from "@/lib/crew-ranks";
 
 function refresh(memberId?: string) {
   revalidatePath("/admin/tripulacion");
@@ -92,4 +92,48 @@ export async function deleteMember(memberId: string, _prev: AdminFormState, form
   await prisma.crewMember.delete({ where: { id: memberId } });
   refresh();
   redirect("/admin/tripulacion");
+}
+
+/** Deja los números de tripulante seguidos (001, 002…) respetando el orden actual. */
+export async function renumberMembers() {
+  await requireAdmin();
+  // Dos pasos en la base de datos: primero se apartan a un rango alto (el número es único)
+  // y luego se numeran 1, 2, 3… en el orden actual.
+  await prisma.$transaction([
+    prisma.$executeRaw`UPDATE "CrewMember" SET "number" = "number" + 1000000`,
+    prisma.$executeRaw`UPDATE "CrewMember" AS c SET "number" = r.rn FROM (SELECT "id", ROW_NUMBER() OVER (ORDER BY "number", "createdAt") AS rn FROM "CrewMember") AS r WHERE c."id" = r."id"`,
+  ]);
+  refresh();
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Corrige los datos de un tripulante (nombre, WhatsApp, correo, cumpleaños). */
+export async function updateMember(memberId: string, _prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  await requireAdmin();
+  const firstName = String(formData.get("firstName") ?? "").trim().slice(0, 60);
+  const lastName = String(formData.get("lastName") ?? "").trim().slice(0, 60);
+  const phone = normalizePhone(String(formData.get("phone") ?? ""));
+  const emailRaw = String(formData.get("email") ?? "").trim().toLowerCase().slice(0, 120);
+  const day = Number(formData.get("day") || 0);
+  const month = Number(formData.get("month") || 0);
+  if (!firstName || !lastName) return { error: "Escribe nombre y apellido." };
+  if (!isValidPhone(phone)) return { error: "El WhatsApp no es válido. Ejemplo: 0414 123 4567." };
+  if (emailRaw && !EMAIL_RE.test(emailRaw)) return { error: "Revisa el correo." };
+  if ((day || month) && !(day >= 1 && day <= 31 && month >= 1 && month <= 12)) return { error: "Elige día y mes del cumpleaños." };
+  const other = await prisma.crewMember.findUnique({ where: { phone }, select: { id: true, number: true } });
+  if (other && other.id !== memberId) return { error: `Ese WhatsApp ya es del tripulante ${crewNumber(other.number)}.` };
+  await prisma.crewMember.update({
+    where: { id: memberId },
+    data: {
+      firstName,
+      lastName,
+      phone,
+      email: emailRaw || null,
+      emailOptIn: emailRaw ? formData.get("optIn") === "on" : false,
+      birthday: day && month ? `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` : null,
+    },
+  });
+  refresh(memberId);
+  return { success: "Datos guardados." };
 }

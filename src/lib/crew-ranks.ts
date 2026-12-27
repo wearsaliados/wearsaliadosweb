@@ -180,12 +180,15 @@ export function isBirthdayMonth(birthday: string | null, now = new Date()) {
 export function normalizePhone(raw: string): string {
   let d = String(raw ?? "").replace(/\D/g, "");
   if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("580")) d = "58" + d.slice(3); // +58 0414… → 58414…
   if (d.startsWith("0")) d = "58" + d.slice(1);
   else if (d.length === 10 && d.startsWith("4")) d = "58" + d;
   return d;
 }
 
+/** Venezuela: 58 + 10 dígitos (móvil 4xx o fijo 2xx). Otros países: 11 a 15 dígitos. */
 export function isValidPhone(phone: string) {
+  if (phone.startsWith("58")) return /^58[24]\d{9}$/.test(phone);
   return /^\d{11,15}$/.test(phone);
 }
 
