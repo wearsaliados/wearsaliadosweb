@@ -21,6 +21,14 @@ export default function TripulacionLayout({ children }: { children: React.ReactN
             </a>{" "}
             en Instagram y TikTok
           </p>
+          <a
+            href="https://cueroswears.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex min-h-[44px] items-center rounded-full border border-wears-tan/50 px-5 font-semibold text-wears-tan hover:bg-wears-tan/10"
+          >
+            Compra en Cueroswears.com
+          </a>
         </div>
       </footer>
     </div>

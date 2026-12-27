@@ -24,12 +24,12 @@ export default async function TripulacionPage({ searchParams }: { searchParams: 
   return (
     <>
       <header className="bg-wears-black text-wears-cream">
-        <div className="mx-auto max-w-5xl px-4 pb-10 pt-8 sm:px-6">
+        <div className="mx-auto max-w-5xl px-5 pb-10 pt-8 sm:px-6">
           <div className="flex items-center gap-3">
             <WearsAnchorLogo className="h-10 w-10" />
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-wears-tan">Cueros Wears Club</p>
           </div>
-          <h1 className="mt-6 flex flex-nowrap items-end gap-2 text-[26px] font-bold leading-none tracking-tight sm:gap-3 sm:text-5xl">
+          <h1 className="mt-8 flex flex-nowrap items-end gap-2 text-2xl font-bold leading-none tracking-tight sm:gap-3 sm:text-5xl">
             <span>Tripulación</span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -37,17 +37,25 @@ export default async function TripulacionPage({ searchParams }: { searchParams: 
               alt="Wears"
               width={1200}
               height={273}
-              className="h-[1.55em] w-auto shrink-0 translate-y-[0.14em]"
+              className="h-[1.3em] w-auto shrink-0 translate-y-[0.12em]"
             />
           </h1>
-          <p className="mt-4 max-w-xl text-base text-wears-sand/80 sm:text-lg">
+          <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-wears-sand/75 sm:text-lg">
             Cada dólar que gastas en Wears es <b className="text-wears-tan">1 milla</b>. Sube de rango, de Grumete a
             Capitán, y desbloquea premios que se van sumando.
           </p>
-          <p className="mt-5 inline-flex items-baseline gap-2 rounded-full border border-wears-tan/60 px-4 py-1.5">
-            <b className="text-2xl text-wears-tan">{counts.total.toLocaleString("es-VE")}</b>
-            <span className="text-sm">tripulantes a bordo</span>
-          </p>
+          <div className="mt-8 flex items-center justify-between gap-4">
+            <p className="inline-flex items-baseline gap-2 rounded-full border border-wears-tan/50 px-4 py-1.5">
+              <b className="text-xl text-wears-tan">{counts.total.toLocaleString("es-VE")}</b>
+              <span className="text-sm text-wears-sand/85">tripulantes a bordo</span>
+            </p>
+            <div className="flex shrink-0 items-center gap-2 opacity-90">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/sello-cuero.png" alt="Cuero 100% premium" width={400} height={397} className="h-14 w-auto sm:h-16" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/sello-venezuela.png" alt="Diseñado en Venezuela" width={400} height={384} className="h-14 w-auto sm:h-16" />
+            </div>
+          </div>
         </div>
       </header>
 
