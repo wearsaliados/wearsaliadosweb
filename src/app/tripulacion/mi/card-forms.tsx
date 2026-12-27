@@ -1,39 +1,58 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { saveBirthday, submitReview, type PublicFormState } from "../actions";
+import { saveProfile, submitReview, type PublicFormState } from "../actions";
 import { MONTHS } from "@/lib/crew-ranks";
 
 const initial: PublicFormState = {};
 const field = "min-h-[48px] w-full min-w-0 rounded-xl border border-wears-tan/40 bg-white px-3 text-base";
 
-export function BirthdayForm({ token }: { token: string }) {
-  const [state, action, pending] = useActionState(saveBirthday.bind(null, token), initial);
+export function ProfileForm({ token, needBirthday, needEmail }: { token: string; needBirthday: boolean; needEmail: boolean }) {
+  const [state, action, pending] = useActionState(saveProfile.bind(null, token), initial);
   if (state.success) return <p className="font-medium text-emerald-700">{state.success}</p>;
   return (
-    <form action={action} className="flex flex-wrap items-end gap-3">
-      <div className="w-24">
-        <label className="mb-1 block text-sm font-medium" htmlFor="bd-day">Día</label>
-        <select id="bd-day" name="day" className={field} defaultValue="">
-          <option value="" disabled>—</option>
-          {Array.from({ length: 31 }, (_, i) => (
-            <option key={i + 1} value={i + 1}>{i + 1}</option>
-          ))}
-        </select>
-      </div>
-      <div className="min-w-40 flex-1">
-        <label className="mb-1 block text-sm font-medium" htmlFor="bd-month">Mes</label>
-        <select id="bd-month" name="month" className={field} defaultValue="">
-          <option value="" disabled>—</option>
-          {MONTHS.map((m, i) => (
-            <option key={m} value={i + 1}>{m}</option>
-          ))}
-        </select>
-      </div>
-      <button type="submit" disabled={pending} className="min-h-[48px] rounded-xl bg-wears-gold px-5 font-bold text-wears-black disabled:opacity-60">
+    <form action={action} className="flex flex-col gap-4">
+      {needBirthday && (
+        <div>
+          <p className="mb-2 text-sm font-semibold">Tu cumpleaños, para enviarte un regalo de nuestra parte</p>
+          <div className="flex gap-3">
+            <div className="w-24">
+              <label className="mb-1 block text-sm" htmlFor="bd-day">Día</label>
+              <select id="bd-day" name="day" required className={field} defaultValue="">
+                <option value="" disabled>—</option>
+                {Array.from({ length: 31 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>{i + 1}</option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-0 flex-1">
+              <label className="mb-1 block text-sm" htmlFor="bd-month">Mes</label>
+              <select id="bd-month" name="month" required className={field} defaultValue="">
+                <option value="" disabled>—</option>
+                {MONTHS.map((m, i) => (
+                  <option key={m} value={i + 1}>{m}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
+      {needEmail && (
+        <div>
+          <label className="mb-1 block text-sm font-semibold" htmlFor="pf-email">
+            Tu correo, para promociones, eventos y descuentos
+          </label>
+          <input id="pf-email" name="email" type="email" required autoComplete="email" placeholder="tucorreo@gmail.com" className={field} />
+          <label className="mt-2 flex items-start gap-2 text-sm text-wears-espresso/80">
+            <input type="checkbox" name="optIn" defaultChecked className="mt-1 h-4 w-4" />
+            Quiero recibir promociones, eventos y descuentos de Wears. Puedo darme de baja cuando quiera.
+          </label>
+        </div>
+      )}
+      <button type="submit" disabled={pending} className="min-h-[52px] rounded-xl bg-wears-gold px-5 font-bold text-wears-black disabled:opacity-60">
         {pending ? "Guardando..." : "Guardar"}
       </button>
-      {state.error && <p className="w-full text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
     </form>
   );
 }

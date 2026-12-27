@@ -34,10 +34,14 @@ export default async function TripulacionPage({ searchParams }: { searchParams: 
             Cada dólar que gastas en Wears es <b className="text-wears-tan">1 milla</b>. Sube de rango, de Grumete a
             Capitán, y desbloquea premios que se van sumando.
           </p>
-          <p className="mt-5 inline-flex items-baseline gap-2 rounded-full border border-wears-tan/60 px-4 py-1.5">
-            <b className="text-2xl text-wears-tan">{counts.total.toLocaleString("es-VE")}</b>
-            <span className="text-sm">tripulantes a bordo</span>
-          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+            <p className="inline-flex items-baseline gap-2 rounded-full border border-wears-tan/60 px-4 py-1.5">
+              <b className="text-2xl text-wears-tan">{counts.total.toLocaleString("es-VE")}</b>
+              <span className="text-sm">tripulantes a bordo</span>
+            </p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/wears-script-cream.png" alt="Wears" width={1200} height={270} className="ml-auto h-12 w-auto sm:h-16" />
+          </div>
         </div>
       </header>
 

@@ -45,18 +45,32 @@ export async function openCard(_prev: PublicFormState, formData: FormData): Prom
   redirect(`/tripulacion/mi?c=${memberToken(m.id)}`);
 }
 
-export async function saveBirthday(token: string, _prev: PublicFormState, formData: FormData): Promise<PublicFormState> {
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Perfil después de la bienvenida: cumpleaños (para su regalo) y correo (promociones). */
+export async function saveProfile(token: string, _prev: PublicFormState, formData: FormData): Promise<PublicFormState> {
   const id = memberIdFromToken(token);
   if (!id) return { error: "Enlace no válido." };
-  const day = Number(formData.get("day"));
-  const month = Number(formData.get("month"));
-  if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31)) return { error: "Elige día y mes." };
-  await prisma.crewMember.update({
-    where: { id },
-    data: { birthday: `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` },
-  });
+  const data: { birthday?: string; email?: string; emailOptIn?: boolean } = {};
+
+  if (formData.has("day") || formData.has("month")) {
+    const day = Number(formData.get("day"));
+    const month = Number(formData.get("month"));
+    if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31)) return { error: "Elige el día y el mes de tu cumpleaños." };
+    data.birthday = `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+  if (formData.has("email")) {
+    const email = String(formData.get("email") ?? "").trim().toLowerCase().slice(0, 120);
+    if (!EMAIL_RE.test(email)) return { error: "Revisa tu correo electrónico." };
+    data.email = email;
+    data.emailOptIn = formData.get("optIn") === "on";
+  }
+  if (!Object.keys(data).length) return { error: "Completa los datos." };
+
+  await prisma.crewMember.update({ where: { id }, data });
   revalidatePath("/tripulacion/mi");
-  return { success: "¡Listo! Te esperamos con un regalo en tu mes." };
+  revalidatePath("/admin/tripulacion");
+  return { success: "¡Listo! Datos guardados." };
 }
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;

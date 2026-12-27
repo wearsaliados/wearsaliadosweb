@@ -555,6 +555,9 @@ model CrewMember {
   lastName        String
   /// "MM-DD"; se pide después de la bienvenida, nunca en la caja.
   birthday        String?
+  /// Correo para promociones, eventos y descuentos (lo deja el cliente en su tarjeta).
+  email           String?
+  emailOptIn      Boolean   @default(false)
   /// Rango guardado (0 Grumete … 6 Capitán) y hasta cuándo vale.
   level           Int       @default(0)
   levelUntil      DateTime

@@ -87,6 +87,7 @@ export function memberView(m: LoadedMember, now = new Date()) {
     lastName: m.lastName,
     phone: m.phone,
     birthday: m.birthday,
+    email: m.email,
     level: st.level,
     rankName: CREW_RANKS[st.level].name,
     until: st.until.toISOString(),
@@ -297,7 +298,7 @@ export function welcomeMessage(v: MemberView, opts: { gift: boolean; referrerNam
     opts.referrerName ? `Tú y ${opts.referrerName} ganaron ${REFERRAL_MILES} millas cada uno por la invitación.` : "",
     `Tu granizado Grumete va por nosotros.`,
     ``,
-    `Déjanos tu fecha de cumpleaños para enviarte un regalo en tu día especial, y mira tus premios aquí: ${memberCardUrl(v.id)}`,
+    `Déjanos tu fecha de cumpleaños para enviarte un regalo en tu día especial y tu correo para recibir promociones, eventos y descuentos. Mira tus premios aquí: ${memberCardUrl(v.id)}`,
     ``,
     `Att. Wears`,
   ]

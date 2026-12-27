@@ -56,15 +56,20 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
           <h1 className="text-2xl font-semibold">Tripulación Wears</h1>
           <p className="text-sm text-wears-espresso/60">Programa de fidelización: 1 milla por cada US$1.</p>
         </div>
-        <a href={crewPublicUrl()} target="_blank" rel="noopener noreferrer" className="text-sm text-wears-gold underline">
-          Ver la página de clientes
-        </a>
+        <div className="flex flex-wrap gap-3">
+          <a href="/admin/tripulacion/exportar" className="rounded-full bg-wears-black px-4 py-2 text-sm text-wears-cream">
+            Descargar base de datos (Excel)
+          </a>
+          <a href={crewPublicUrl()} target="_blank" rel="noopener noreferrer" className="self-center text-sm text-wears-gold underline">
+            Ver la página de clientes
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Tripulantes" value={counts.total.toLocaleString("es-VE")} />
         <StatCard label="Cupos Primeros 100" value={String(counts.giftLeft)} hint="con 30 millas de regalo" />
-        <StatCard label="Cumplen este mes" value={String(birthdays)} />
+        <StatCard label="Cumplen este mes" value={String(birthdays)} hint={`${rows.filter((r) => r.m.email && r.m.emailOptIn).length} con correo para promociones`} />
         <StatCard label="Reseñas por aprobar" value={String(reviews.length)} tone={reviews.length ? "warning" : "default"} />
       </div>
 
@@ -162,6 +167,7 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
                     </Link>
                     <span className="block text-xs text-wears-espresso/60">
                       {prettyPhone(m.phone)}
+                      {m.email && ` · ${m.email}`}
                       {isBirthdayMonth(m.birthday, now) && " · 🎂 cumple este mes"}
                     </span>
                   </td>

@@ -36,7 +36,8 @@ export default async function AdminTripulanteDetalle({ params }: { params: Promi
             {v.rankName} · <b>{v.yearMiles}</b> millas en 12 meses · vigente hasta el {until}
           </p>
           <p className="text-sm text-wears-espresso/70">
-            {prettyPhone(v.phone)} · Cumpleaños: {birthdayLabel(v.birthday) ?? "sin registrar"}
+            {prettyPhone(v.phone)} · Correo: {m.email ?? "sin registrar"}
+            {m.email && !m.emailOptIn && " (no quiere promociones)"} · Cumpleaños: {birthdayLabel(v.birthday) ?? "sin registrar"}
             {m.referredBy && <> · Invitado por {m.referredBy.firstName}</>}
           </p>
           <a href={memberCardUrl(v.id)} target="_blank" rel="noopener noreferrer" className="text-sm text-wears-gold underline">

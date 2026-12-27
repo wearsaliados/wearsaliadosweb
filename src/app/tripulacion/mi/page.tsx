@@ -4,7 +4,7 @@ import { crewPublicUrl, loadMember, memberIdFromToken, memberView } from "@/lib/
 import { CREW_RANKS, REFERRAL_MILES, birthdayLabel, waLink } from "@/lib/crew-ranks";
 import { CrewIcon, RankBadge, RewardTile } from "@/components/crew-icons";
 import WearsAnchorLogo from "@/components/wears-logo";
-import { BirthdayForm, ReviewForm } from "./card-forms";
+import { ProfileForm, ReviewForm } from "./card-forms";
 
 
 const KIND_LABEL: Record<string, string> = { COMPRA: "Compra", REGALO: "Regalo", REFERIDO: "Referido", AJUSTE: "Ajuste" };
@@ -39,9 +39,13 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
     <>
       <header className="bg-wears-black text-wears-cream">
         <div className="mx-auto max-w-3xl px-4 pb-8 pt-6 sm:px-6">
-          <Link href="/tripulacion" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.3em] text-wears-tan">
-            <WearsAnchorLogo className="h-7 w-7" /> Tripulación Wears
-          </Link>
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/tripulacion" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.3em] text-wears-tan">
+              <WearsAnchorLogo className="h-7 w-7" /> Tripulación Wears
+            </Link>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/wears-script-cream.png" alt="Wears" width={1200} height={270} className="h-8 w-auto" />
+          </div>
           {nuevo && (
             <p className="mt-4 rounded-xl bg-emerald-700/30 px-4 py-2 text-sm">
               ¡Bienvenido a bordo! Guarda este enlace: es tu tarjeta de tripulante.
@@ -114,15 +118,13 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
         <p className="mt-3 text-sm text-wears-espresso/60">Pide tus premios disponibles en la caja del Club Wears.</p>
 
         <section className="mt-8 rounded-2xl border border-wears-tan/30 bg-white p-5">
-          <h2 className="text-xl font-extrabold">Tu cumpleaños</h2>
-          {v.birthday ? (
-            <p className="mt-1 text-wears-espresso/70">
-              Te esperamos con un regalo el {birthdayLabel(v.birthday)}.
-            </p>
-          ) : (
+          <h2 className="text-xl font-extrabold">Tu perfil de tripulante</h2>
+          {v.birthday && <p className="mt-1 text-wears-espresso/70">Te esperamos con un regalo el {birthdayLabel(v.birthday)}.</p>}
+          {v.email && <p className="mt-1 text-wears-espresso/70">Te escribiremos a {v.email}.</p>}
+          {(!v.birthday || !v.email) && (
             <>
-              <p className="mb-3 mt-1 text-wears-espresso/70">Déjanos tu día para enviarte un regalo de nuestra parte.</p>
-              <BirthdayForm token={c} />
+              <p className="mb-4 mt-1 text-wears-espresso/70">Completa tus datos para no perderte tu regalo de cumpleaños ni nuestras promociones.</p>
+              <ProfileForm token={c} needBirthday={!v.birthday} needEmail={!v.email} />
             </>
           )}
         </section>
