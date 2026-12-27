@@ -29,18 +29,18 @@ export default async function TripulacionPage({ searchParams }: { searchParams: 
             <WearsAnchorLogo className="h-10 w-10" />
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-wears-tan">Cueros Wears Club</p>
           </div>
-          <h1 className="mt-5 flex flex-wrap items-end gap-x-3 gap-y-1 text-4xl font-extrabold leading-none sm:text-5xl">
+          <h1 className="mt-6 flex flex-nowrap items-end gap-2 text-[26px] font-bold leading-none tracking-tight sm:gap-3 sm:text-5xl">
             <span>Tripulación</span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/brand/wears-script-cream.png"
               alt="Wears"
               width={1200}
-              height={270}
-              className="h-[1.9em] w-auto translate-y-[0.1em] sm:h-[1.5em]"
+              height={273}
+              className="h-[1.55em] w-auto shrink-0 translate-y-[0.14em]"
             />
           </h1>
-          <p className="mt-5 max-w-xl text-lg text-wears-sand/80">
+          <p className="mt-4 max-w-xl text-base text-wears-sand/80 sm:text-lg">
             Cada dólar que gastas en Wears es <b className="text-wears-tan">1 milla</b>. Sube de rango, de Grumete a
             Capitán, y desbloquea premios que se van sumando.
           </p>
