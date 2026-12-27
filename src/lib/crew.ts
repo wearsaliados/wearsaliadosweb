@@ -20,11 +20,11 @@ import {
 type Db = Prisma.TransactionClient;
 
 /**
- * Dirección pública de la Tripulación. Mientras cueroswearsclub.store no
- * esté conectado al proyecto, los enlaces usan aliadoswears.com.
+ * Dirección pública de la Tripulación (cueroswearsclub.store, conectado a
+ * este proyecto en Vercel). Se puede cambiar con CREW_PUBLIC_URL.
  */
 export function crewPublicUrl() {
-  return (process.env.CREW_PUBLIC_URL || "https://www.aliadoswears.com/tripulacion").replace(/\/$/, "");
+  return (process.env.CREW_PUBLIC_URL || "https://cueroswearsclub.store").replace(/\/$/, "");
 }
 
 // ---------------------------------------------------------------------------

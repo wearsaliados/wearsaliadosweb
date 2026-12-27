@@ -5,7 +5,7 @@ const description =
   "El programa de fidelización de Wears: cada US$1 en Wears es 1 milla. Sube de rango, de Grumete a Capitán, y desbloquea premios.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(new URL(process.env.CREW_PUBLIC_URL || "https://www.aliadoswears.com").origin),
+  metadataBase: new URL(new URL(process.env.CREW_PUBLIC_URL || "https://cueroswearsclub.store").origin),
   title: "Tripulación Wears — Cueros Wears Club",
   description,
   openGraph: {
