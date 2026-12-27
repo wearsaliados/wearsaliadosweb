@@ -5,7 +5,7 @@ import { crewCounts, crewPublicUrl } from "@/lib/crew";
 import { ALL_REWARDS, CREW_RANKS, YEAR_MS, crewNumber, crewStatus, isBirthdayMonth, prettyPhone } from "@/lib/crew-ranks";
 import { RankBadge, RewardTile } from "@/components/crew-icons";
 import StatCard from "@/components/stat-card";
-import { removeRewardPhoto, setReviewStatus } from "./actions";
+import { removeRewardPhoto, renumberMembers, setReviewStatus } from "./actions";
 import PhotoUpload from "./photo-upload";
 import CrewLinkRequests from "@/components/crew-link-requests";
 import { pendingLinkRows } from "@/lib/crew-link-rows";
@@ -40,6 +40,7 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
     })
     .sort((a, b) => b.st.yearMiles - a.st.yearMiles);
 
+  const hasGaps = members.some((m, i) => m.number !== i + 1);
   const byLevel = CREW_RANKS.map((_, i) => rows.filter((r) => r.st.level === i).length);
   const bySource = Object.entries(
     rows.reduce<Record<string, number>>((acc, r) => {
@@ -163,6 +164,17 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
       </section>
 
       <section>
+        {hasGaps && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-wears-gold/50 bg-wears-gold/10 p-4">
+            <p className="text-sm">
+              Hay números de tripulante saltados (por registros eliminados). Puedes reordenarlos para que queden seguidos
+              desde el Nº 001, respetando el orden de llegada.
+            </p>
+            <form action={renumberMembers}>
+              <button className="rounded-full bg-wears-black px-4 py-2 text-sm text-wears-cream">Reordenar números</button>
+            </form>
+          </div>
+        )}
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-semibold">Tripulantes</h2>
           <form className="flex gap-2">
@@ -188,22 +200,32 @@ export default async function AdminTripulacionPage({ searchParams }: { searchPar
             </thead>
             <tbody className="divide-y divide-wears-tan/15">
               {filtered.map(({ m, st, last }) => (
-                <tr key={m.id} className="hover:bg-wears-cream/50">
-                  <td className="px-3 py-2 text-wears-espresso/60">{crewNumber(m.number)}</td>
-                  <td className="px-3 py-2">
-                    <Link href={`/admin/tripulacion/${m.id}`} className="font-medium hover:underline">
-                      {m.firstName} {m.lastName}
-                    </Link>
-                    <span className="block text-xs text-wears-espresso/60">
-                      {prettyPhone(m.phone)}
-                      {m.email && ` · ${m.email}`}
-                      {isBirthdayMonth(m.birthday, now) && " · 🎂 cumple este mes"}
-                    </span>
+                <tr key={m.id} className="cursor-pointer hover:bg-wears-cream/60">
+                  <td className="p-0 text-wears-espresso/60">
+                    <Link href={`/admin/tripulacion/${m.id}`} className="block px-3 py-2">{crewNumber(m.number)}</Link>
                   </td>
-                  <td className="px-3 py-2">{CREW_RANKS[st.level].name}</td>
-                  <td className="px-3 py-2 text-right font-semibold">{st.yearMiles}</td>
-                  <td className="px-3 py-2 text-wears-espresso/60">
-                    {last ? last.toLocaleDateString("es-VE", { timeZone: "America/Caracas" }) : "—"}
+                  <td className="p-0">
+                    <Link href={`/admin/tripulacion/${m.id}`} className="block px-3 py-2">
+                      <span className="font-medium">
+                        {m.firstName} {m.lastName}
+                      </span>
+                      <span className="block text-xs text-wears-espresso/60">
+                        {prettyPhone(m.phone)}
+                        {m.email && ` · ${m.email}`}
+                        {isBirthdayMonth(m.birthday, now) && " · 🎂 cumple este mes"}
+                      </span>
+                    </Link>
+                  </td>
+                  <td className="p-0">
+                    <Link href={`/admin/tripulacion/${m.id}`} className="block px-3 py-2">{CREW_RANKS[st.level].name}</Link>
+                  </td>
+                  <td className="p-0 text-right font-semibold">
+                    <Link href={`/admin/tripulacion/${m.id}`} className="block px-3 py-2">{st.yearMiles}</Link>
+                  </td>
+                  <td className="p-0 text-wears-espresso/60">
+                    <Link href={`/admin/tripulacion/${m.id}`} className="block px-3 py-2">
+                      {last ? last.toLocaleDateString("es-VE", { timeZone: "America/Caracas" }) : "—"}
+                    </Link>
                   </td>
                 </tr>
               ))}

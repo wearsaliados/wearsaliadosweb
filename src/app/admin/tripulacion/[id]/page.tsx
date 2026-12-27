@@ -7,6 +7,7 @@ import { RankBadge } from "@/components/crew-icons";
 import { adminDeliverReward } from "../actions";
 import AdjustForm from "../adjust-form";
 import DeleteMemberForm from "../delete-form";
+import EditMemberForm from "../edit-form";
 
 
 const KIND_LABEL: Record<string, string> = { COMPRA: "Compra", REGALO: "Regalo", REFERIDO: "Referido", AJUSTE: "Ajuste" };
@@ -42,11 +43,24 @@ export default async function AdminTripulanteDetalle({ params }: { params: Promi
             {m.referredBy && <> · Invitado por {m.referredBy.firstName}</>}
             {m.source && <> · Llegó por: {m.source}</>}
           </p>
-          <a href={memberCardUrl(v.id)} target="_blank" rel="noopener noreferrer" className="text-sm text-wears-gold underline">
-            Abrir su tarjeta
+          <a
+            href={memberCardUrl(v.id)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex rounded-full bg-wears-black px-4 py-2 text-sm text-wears-cream"
+          >
+            Ver su tarjeta
           </a>
         </div>
       </div>
+
+      <section className="rounded-xl border border-wears-tan/30 bg-white p-5">
+        <h2 className="mb-1 font-semibold">Corregir datos</h2>
+        <p className="mb-3 text-xs text-wears-espresso/60">Por ejemplo, si se registró con el WhatsApp mal escrito.</p>
+        <EditMemberForm
+          member={{ id: m.id, firstName: m.firstName, lastName: m.lastName, phone: m.phone, email: m.email, emailOptIn: m.emailOptIn, birthday: m.birthday }}
+        />
+      </section>
 
       <section className="rounded-xl border border-wears-tan/30 bg-white p-5">
         <h2 className="mb-3 font-semibold">Premios por entregar</h2>
