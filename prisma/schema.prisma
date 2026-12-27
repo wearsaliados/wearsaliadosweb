@@ -526,3 +526,119 @@ model GranizadoDrinkMovement {
 
   @@index([drinkId])
 }
+
+// ---------------------------------------------------------------------------
+// Tripulación Wears — programa de fidelización por millas (1 milla = US$1).
+// Tablas nuevas e independientes: no cambian ninguna tabla existente.
+// ---------------------------------------------------------------------------
+
+enum CrewMilesKind {
+  COMPRA
+  REGALO
+  REFERIDO
+  AJUSTE
+}
+
+enum CrewReviewStatus {
+  PENDIENTE
+  APROBADA
+  DESCARTADA
+}
+
+/// Un cliente inscrito en la Tripulación Wears. Se identifica por su
+/// WhatsApp normalizado (ej. 584141234567) y su número de tripulante.
+model CrewMember {
+  id              String    @id @default(cuid())
+  phone           String    @unique
+  number          Int       @unique
+  firstName       String
+  lastName        String
+  /// "MM-DD"; se pide después de la bienvenida, nunca en la caja.
+  birthday        String?
+  /// Correo para promociones, eventos y descuentos (lo deja el cliente en su tarjeta).
+  email           String?
+  emailOptIn      Boolean   @default(false)
+  /// De dónde llegó: "caja", "web" o la etiqueta del enlace (?origen=qr-vinil).
+  source          String?
+  /// Rango guardado (0 Grumete … 6 Capitán) y hasta cuándo vale.
+  level           Int       @default(0)
+  levelUntil      DateTime
+  referredById    String?
+  referredBy      CrewMember?  @relation("CrewReferrals", fields: [referredById], references: [id])
+  referrals       CrewMember[] @relation("CrewReferrals")
+  referralPaid    Boolean   @default(false)
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  entries      CrewMilesEntry[]
+  deliveries   CrewRewardDelivery[]
+  review       CrewReview?
+  linkRequests CrewLinkRequest[]
+}
+
+/// Cada suma de millas: compra, regalo de campaña, referido o ajuste.
+/// saleRef enlaza la venta de caja ("C:<groupId>" o "G:<granizadoSaleId>")
+/// para que una misma venta nunca sume dos veces.
+model CrewMilesEntry {
+  id              String        @id @default(cuid())
+  memberId        String
+  member          CrewMember    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  miles           Int
+  kind            CrewMilesKind
+  note            String?
+  amountUSD       Float?
+  saleRef         String?       @unique
+  createdByUserId String?
+  createdAt       DateTime      @default(now())
+
+  @@index([memberId, createdAt])
+}
+
+/// Premio de una sola vez entregado (granizado Grumete, llavero, 50%, etc.).
+model CrewRewardDelivery {
+  id                String     @id @default(cuid())
+  memberId          String
+  member            CrewMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  rewardId          String
+  deliveredByUserId String?
+  deliveredAt       DateTime   @default(now())
+
+  @@index([memberId, rewardId])
+}
+
+/// Reseña de un tripulante; solo se publica cuando el administrador la aprueba.
+model CrewReview {
+  id        String           @id @default(cuid())
+  memberId  String           @unique
+  member    CrewMember       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  stars     Int
+  text      String
+  photoUrl  String?
+  status    CrewReviewStatus @default(PENDIENTE)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([status])
+}
+
+/// Foto real de un premio (reemplaza su ícono en las páginas de la Tripulación).
+model CrewRewardPhoto {
+  rewardId  String   @id
+  url       String
+  updatedAt DateTime @updatedAt
+}
+
+/// Un tripulante pidió el enlace de su tarjeta desde la página (solo con su
+/// WhatsApp). Se envía solo por la API de WhatsApp si está configurada; si no,
+/// queda en la caja para enviarlo con un toque.
+model CrewLinkRequest {
+  id        String     @id @default(cuid())
+  memberId  String
+  member    CrewMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  sentAuto  Boolean    @default(false)
+  sentAt    DateTime?
+  createdAt DateTime   @default(now())
+
+  @@index([sentAt, createdAt])
+}

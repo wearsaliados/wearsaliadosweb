@@ -30,6 +30,8 @@ export type Receipt = {
   date: string;
   lines: ReceiptLine[];
   total: number;
+  /** Referencia para sumar millas de la Tripulación Wears a esta venta. */
+  saleRef?: string;
 };
 
 const PAYMENT_METHOD_LABEL: Record<string, string> = {
@@ -316,6 +318,7 @@ export async function registerCashierSale(
       date: new Date().toISOString(),
       lines: receiptLines,
       total,
+      saleRef: `C:${groupId}`,
     },
   };
 }

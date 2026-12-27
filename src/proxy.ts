@@ -12,8 +12,19 @@ function homeFor(role: SessionPayload["role"]) {
   return "/aliado";
 }
 
+/** Dominio de la Tripulación Wears: muestra las páginas de /tripulacion. */
+const CREW_HOSTS = new Set(["cueroswearsclub.store", "www.cueroswearsclub.store"]);
+
 export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  const host = (req.headers.get("host") ?? "").split(":")[0].toLowerCase();
+  if (CREW_HOSTS.has(host) && (pathname === "/" || pathname === "/mi")) {
+    const url = req.nextUrl.clone();
+    url.pathname = pathname === "/" ? "/tripulacion" : "/tripulacion/mi";
+    return NextResponse.rewrite(url);
+  }
+
   const isAdminRoute = pathname.startsWith(ADMIN_PREFIX);
   const isAllyRoute = pathname.startsWith(ALLY_PREFIX);
   const isCashierRoute = pathname.startsWith(CASHIER_PREFIX);
@@ -49,5 +60,5 @@ export default async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/aliado/:path*", "/cajero/:path*", "/login"],
+  matcher: ["/admin/:path*", "/aliado/:path*", "/cajero/:path*", "/login", "/", "/mi"],
 };

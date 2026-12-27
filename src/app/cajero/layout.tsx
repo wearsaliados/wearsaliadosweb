@@ -12,6 +12,7 @@ const links = [
   { href: "/cajero/caja", label: "Cerrar caja" },
   { href: "/cajero/gastos", label: "Gastos" },
   { href: "/granizados", label: "Granizados" },
+  { href: "/granizados/tripulacion", label: "Tripulación" },
 ];
 
 export default async function CajeroLayout({

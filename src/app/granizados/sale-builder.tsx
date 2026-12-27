@@ -22,6 +22,7 @@ import {
   type PaymentMethodCode,
 } from "./menu";
 import { registerGranizadoSale } from "./actions";
+import CrewBox from "@/components/crew-box";
 
 const CART_KEY = "granizados-ticket";
 
@@ -782,6 +783,9 @@ export default function SaleBuilder({
               cliente.
             </p>
           )}
+          <div className="mt-4">
+            <CrewBox saleRef={receipt.saleRef} total={receipt.total} />
+          </div>
           <div className="mt-4 flex gap-3">
             <button
               type="button"
