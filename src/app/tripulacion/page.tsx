@@ -88,7 +88,7 @@ export default async function TripulacionPage({
           </section>
           <section className="rounded-2xl border border-wears-tan/30 bg-white p-5">
             <h2 className="text-2xl font-extrabold">Ya soy tripulante</h2>
-            <p className="mb-4 mt-1 text-sm text-wears-espresso/70">Mira tu rango, tus millas y tus premios. Te enviamos tu tarjeta a tu WhatsApp.</p>
+            <p className="mb-4 mt-1 text-sm text-wears-espresso/70">Escribe tu WhatsApp y mira tu rango, tus millas y tus premios.</p>
             <OpenCardForm />
           </section>
         </div>
