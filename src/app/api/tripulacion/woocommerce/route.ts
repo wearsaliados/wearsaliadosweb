@@ -11,14 +11,27 @@ import { isValidPhone, normalizePhone } from "@/lib/crew-ranks";
  *   Tema: "Pedido actualizado" · URL: https://www.aliadoswears.com/api/tripulacion/woocommerce
  *   Secreto: el mismo valor de la variable CREW_WC_SECRET en Vercel.
  *
- * - Pedido "processing" o "completed": inscribe al cliente si no existe (por su
- *   teléfono de facturación) y suma 1 milla por US$1 (referencia W:<id>).
+ * - Pedido pagado ("processing", "completed" y los estados propios de la tienda
+ *   En preparación, En camino y Entregado): inscribe al cliente si no existe
+ *   (por su teléfono de facturación) y suma 1 milla por US$1 (referencia W:<id>).
+ * - Pendiente de pago, En verificación y En espera: aún no suma.
  * - Pedido "cancelled", "refunded" o "failed": descuenta esas millas.
  * Todo aviso sin firma válida se rechaza.
  */
 
 const PAID = new Set(["processing", "completed"]);
 const UNDONE = new Set(["cancelled", "refunded", "failed"]);
+/** Estados propios de Cueroswears.com que ya significan pago confirmado. */
+const PAID_WORDS = /prepar|camino|envi|entreg|despach|ship|deliver|complet/;
+
+function normStatus(raw: string) {
+  return raw
+    .toLowerCase()
+    .replace(/^wc-/, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+const isPaid = (st: string) => PAID.has(st) || PAID_WORDS.test(st);
 
 function validSignature(body: string, signature: string | null, secret: string) {
   if (!signature) return false;
@@ -57,11 +70,12 @@ export async function POST(req: Request) {
 
   const saleRef = `W:${order.id}`;
 
-  if (UNDONE.has(order.status)) {
+  const status = normStatus(order.status);
+  if (UNDONE.has(status) || /cancel|reembols|fallid/.test(status)) {
     const removed = await prisma.crewMilesEntry.deleteMany({ where: { saleRef } });
     return Response.json({ ok: true, removed: removed.count });
   }
-  if (!PAID.has(order.status)) return Response.json({ ok: true, ignored: `estado ${order.status}` });
+  if (!isPaid(status)) return Response.json({ ok: true, ignored: `estado ${order.status}` });
 
   const currency = (order.currency || "USD").toUpperCase();
   if (currency !== "USD") return Response.json({ ok: true, ignored: `moneda ${currency}` });
