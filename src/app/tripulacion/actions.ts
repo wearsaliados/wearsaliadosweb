@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
-import { createMember, memberIdFromToken, memberToken, sendCardLinkByApi, wearsWhatsApp } from "@/lib/crew";
+import { createMember, memberAccess, memberIdFromToken, memberToken, memberViewToken, sendCardLinkByApi, wearsWhatsApp } from "@/lib/crew";
 import { isValidPhone, normalizePhone, waLink } from "@/lib/crew-ranks";
 import { notifyAdmin } from "@/lib/notifications";
 
@@ -33,6 +33,15 @@ export async function registerOnline(_prev: PublicFormState, formData: FormData)
   }
   revalidatePath("/tripulacion");
   redirect(`/tripulacion/mi?c=${token}&nuevo=1`);
+}
+
+/** "Ya soy tripulante": con solo su WhatsApp abre su tarjeta (en modo consulta). */
+export async function openCardByPhone(_prev: PublicFormState, formData: FormData): Promise<PublicFormState> {
+  const phone = normalizePhone(String(formData.get("phone") ?? ""));
+  if (!isValidPhone(phone)) return { error: "Revisa tu número de WhatsApp. Ejemplo: 0414 123 4567." };
+  const m = await prisma.crewMember.findUnique({ where: { phone }, select: { id: true } });
+  if (!m) return { error: "Ese WhatsApp todavía no es tripulante. Regístrate arriba: es gratis." };
+  redirect(`/tripulacion/mi?c=${memberViewToken(m.id)}`);
 }
 
 /**
@@ -86,8 +95,19 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Perfil después de la bienvenida: cumpleaños (para su regalo) y correo (promociones). */
 export async function saveProfile(token: string, _prev: PublicFormState, formData: FormData): Promise<PublicFormState> {
-  const id = memberIdFromToken(token);
-  if (!id) return { error: "Enlace no válido." };
+  const access = memberAccess(token);
+  if (!access) return { error: "Enlace no válido." };
+  const id = access.id;
+  // Con el enlace de consulta solo se completan datos vacíos, nunca se reemplazan.
+  const current = await prisma.crewMember.findUnique({ where: { id }, select: { birthday: true, email: true } });
+  if (!current) return { error: "Enlace no válido." };
+  if (!access.full) {
+    if (current.birthday) {
+      formData.delete("day");
+      formData.delete("month");
+    }
+    if (current.email) formData.delete("email");
+  }
   const data: { birthday?: string; email?: string; emailOptIn?: boolean } = {};
 
   if (formData.has("day") || formData.has("month")) {
@@ -113,8 +133,12 @@ export async function saveProfile(token: string, _prev: PublicFormState, formDat
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
 export async function submitReview(token: string, _prev: PublicFormState, formData: FormData): Promise<PublicFormState> {
-  const id = memberIdFromToken(token);
-  if (!id) return { error: "Enlace no válido." };
+  const access = memberAccess(token);
+  if (!access) return { error: "Enlace no válido." };
+  const id = access.id;
+  if (!access.full && (await prisma.crewReview.findUnique({ where: { memberId: id }, select: { id: true } }))) {
+    return { error: "Ya tienes una reseña. Para cambiarla, abre tu tarjeta desde el enlace que te llegó por WhatsApp." };
+  }
   const stars = Math.round(Number(formData.get("stars")));
   const text = String(formData.get("text") ?? "").trim().slice(0, 400);
   if (!(stars >= 1 && stars <= 5)) return { error: "Elige de 1 a 5 estrellas." };

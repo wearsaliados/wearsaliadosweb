@@ -42,14 +42,35 @@ export function memberToken(id: string) {
   return `${id}.${sign(id)}`;
 }
 
-export function memberIdFromToken(token: string | null | undefined): string | null {
+function sameSig(a: string, b: string) {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/**
+ * Enlace de consulta: lo da "Ya soy tripulante" con solo el WhatsApp. Abre la
+ * tarjeta, pero oculta el correo y no deja cambiar datos ya guardados.
+ */
+export function memberViewToken(id: string) {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("Falta SESSION_SECRET");
+  const sig = createHmac("sha256", secret).update(`crew-view:${id}`).digest("base64url").slice(0, 22);
+  return `${id}.v.${sig}`;
+}
+
+/** Quién abre la tarjeta: full = enlace personal (WhatsApp de bienvenida o registro). */
+export function memberAccess(token: string | null | undefined): { id: string; full: boolean } | null {
   if (!token) return null;
-  const [id, sig] = String(token).split(".");
-  if (!id || !sig) return null;
-  const expected = Buffer.from(sign(id));
-  const given = Buffer.from(sig);
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
-  return id;
+  const parts = String(token).split(".");
+  if (parts.length === 2 && parts[0] && sameSig(sign(parts[0]), parts[1])) return { id: parts[0], full: true };
+  if (parts.length === 3 && parts[1] === "v" && parts[0] && sameSig(memberViewToken(parts[0]), String(token)))
+    return { id: parts[0], full: false };
+  return null;
+}
+
+export function memberIdFromToken(token: string | null | undefined): string | null {
+  return memberAccess(token)?.id ?? null;
 }
 
 export function memberCardUrl(id: string) {

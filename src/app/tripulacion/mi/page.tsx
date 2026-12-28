@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { headers } from "next/headers";
 import type { Metadata } from "next";
-import { crewPublicUrl, loadMember, memberCardUrlForHost, memberIdFromToken, memberView } from "@/lib/crew";
+import { crewPublicUrl, loadMember, memberAccess, memberCardUrlForHost, memberView } from "@/lib/crew";
 import { CREW_RANKS, REFERRAL_MILES, birthdayLabel, waLink } from "@/lib/crew-ranks";
 import { CrewIcon, RankBadge, RewardTile } from "@/components/crew-icons";
 import WearsAnchorLogo from "@/components/wears-logo";
@@ -15,8 +15,8 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function MiTarjetaPage({ searchParams }: { searchParams: Promise<{ c?: string; nuevo?: string }> }) {
   const { c, nuevo } = await searchParams;
-  const id = memberIdFromToken(c);
-  const m = id ? await loadMember({ id }) : null;
+  const access = memberAccess(c);
+  const m = access ? await loadMember({ id: access.id }) : null;
 
   if (!m || !c) {
     return (
@@ -40,7 +40,8 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "https";
-  const myUrl = memberCardUrlForHost(v.id, host, proto);
+  // El enlace para guardar es el mismo con el que se abrió (consulta o personal).
+  const myUrl = memberCardUrlForHost(v.id, host, proto).replace(/\?c=.*$/, `?c=${c}`);
   const selfLink = waLink(
     v.phone,
     [`⚓ *Mi tarjeta · Tripulación Wears*`, ``, `🎫 Tripulante *${v.numberLabel}* · ${v.rankName}`, `Mis millas y mis premios 👇`, myUrl].join("\n")
@@ -185,7 +186,7 @@ export default async function MiTarjetaPage({ searchParams }: { searchParams: Pr
           <section className="mt-5 rounded-2xl border border-wears-tan/30 bg-white p-5 text-sm text-wears-espresso/80">
             <h2 className="mb-1 text-xl font-extrabold text-wears-black">Tu perfil de tripulante</h2>
             <p>Te esperamos con un regalo el {birthdayLabel(v.birthday)}.</p>
-            <p>Te escribiremos a {v.email}.</p>
+            <p>Te escribiremos a {access?.full ? v.email : v.email.replace(/^(.).*(@.*)$/, "$1•••$2")}.</p>
           </section>
         )}
 
