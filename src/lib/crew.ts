@@ -273,6 +273,21 @@ export type AwardResult = {
 export async function awardSale(memberId: string, saleRef: string, userId: string | null): Promise<AwardResult> {
   const sale = await saleTotal(saleRef);
   if (!sale) throw new Error("No encontramos esa venta (o ya tiene más de 7 días).");
+  return awardMiles(memberId, saleRef, sale.total, sale.note, userId);
+}
+
+/**
+ * Suma millas de una compra ya verificada (caja o tienda en línea). saleRef
+ * es único: la misma compra nunca suma dos veces.
+ */
+export async function awardMiles(
+  memberId: string,
+  saleRef: string,
+  total: number,
+  note: string,
+  userId: string | null
+): Promise<AwardResult> {
+  const sale = { total, note };
   const miles = Math.floor(sale.total);
   if (miles < 1) throw new Error("Esta venta es menor a US$1 y no suma millas.");
 
