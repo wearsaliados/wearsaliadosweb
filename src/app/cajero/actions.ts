@@ -199,7 +199,9 @@ export async function registerCashierSale(
     };
   }
   const missingBolivarType = rawSplits.some(
-    (s) => s.method === "BOLIVARES" && s.bolivarType === ""
+    (s) =>
+      (s.method === "BOLIVARES" || (s.method === "CASHEA" && s.casheaCurrency === "VES")) &&
+      s.bolivarType === ""
   );
   if (missingBolivarType) {
     return { error: "Elige si el pago en bolívares fue por punto de venta o pago móvil." };
@@ -232,7 +234,7 @@ export async function registerCashierSale(
         amountUSD: s.amountUSD,
         amountVES: isVES ? Math.round(s.amountUSD * rate! * 100) / 100 : null,
         exchangeRate: rate,
-        bolivarType: null,
+        bolivarType: isVES ? (s.bolivarType as "PUNTO_DE_VENTA" | "PAGO_MOVIL") : null,
         casheaFinancedUSD: s.casheaFinancedUSD,
         reference: s.reference.trim(),
       };

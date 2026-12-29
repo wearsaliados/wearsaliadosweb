@@ -47,7 +47,7 @@ export async function getPaymentBreakdown<T extends SaleForBreakdown>(
     current.total += amountUSD;
     current.count += 1;
     current.totalVES += amountVES;
-    if (method === "BOLIVARES" && bolivarType) {
+    if (bolivarType) {
       current.byBolivarType = current.byBolivarType ?? {};
       const sub = current.byBolivarType[bolivarType] ?? { total: 0, count: 0, totalVES: 0 };
       sub.total += amountUSD;
@@ -71,7 +71,7 @@ export async function getPaymentBreakdown<T extends SaleForBreakdown>(
         groupPayments
           .map((p) => {
             const base = labelFor(p.method);
-            if (p.method === "BOLIVARES" && p.bolivarType) {
+            if (p.bolivarType) {
               const sub = p.bolivarType === "PUNTO_DE_VENTA" ? "Punto de venta" : "Pago móvil";
               return `${base} (${sub})`;
             }

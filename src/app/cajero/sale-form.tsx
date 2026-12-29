@@ -32,10 +32,8 @@ type PaymentSplit = {
   method: PaymentMethodCode;
   amountUSD: string;
   bolivarType: BolivarTypeCode;
-  /** Solo Cashea: en qué moneda pagó el cliente el inicial (amountUSD siempre se escribe en $; esto solo decide si se guarda/muestra también el equivalente en Bs). */
+  /** Solo Cashea: en qué moneda pagó el cliente el inicial (amountUSD siempre se escribe en $; esto decide si se guarda/muestra también el equivalente en Bs y si pide punto de venta o pago móvil). */
   casheaCurrency: CasheaCurrency;
-  /** Solo Cashea: lo que queda financiando Cashea, siempre en $. */
-  casheaFinancedUSD: string;
   /** Solo Cashea: número de orden/referencia que da Cashea. */
   casheaReference: string;
 };
@@ -56,7 +54,6 @@ function newSplit(): PaymentSplit {
     amountUSD: "",
     bolivarType: "",
     casheaCurrency: "USD",
-    casheaFinancedUSD: "",
     casheaReference: "",
   };
 }
@@ -203,10 +200,29 @@ export default function SaleForm({
     return Number(split.amountUSD) || 0;
   }
 
+  /**
+   * Lo que Cashea financia en este pago: automático, no lo escribe el
+   * cajero. Es lo que falta del total de la venta después de descontar el
+   * inicial de este pago y lo cubierto por los demás métodos.
+   */
+  function casheaAutoFinanced(split: PaymentSplit): number {
+    const isOnly = splits.length === 1;
+    const inicial = splitUSD(split, isOnly);
+    // Si hay otro pago con Cashea, se cuenta solo su inicial (no lo que él
+    // mismo financiaría) para no calcular en círculo entre los dos.
+    const othersCoverage = splits
+      .filter((s) => s.key !== split.key)
+      .reduce(
+        (s, sp) => s + (sp.method === "CASHEA" ? splitUSD(sp, isOnly) : splitCoverageUSD(sp, isOnly)),
+        0
+      );
+    return round2(Math.max(0, total - othersCoverage - inicial));
+  }
+
   /** Lo que este pago cubre del total de la venta: para Cashea, inicial + lo financiado. */
   function splitCoverageUSD(split: PaymentSplit, isOnly: boolean): number {
     if (split.method === "CASHEA") {
-      return round2(splitUSD(split, isOnly) + (Number(split.casheaFinancedUSD) || 0));
+      return round2(splitUSD(split, isOnly) + casheaAutoFinanced(split));
     }
     return splitUSD(split, isOnly);
   }
@@ -217,7 +233,11 @@ export default function SaleForm({
   );
   const remainingUSD = total - assignedUSD;
   const amountsMatch = Math.abs(remainingUSD) < 0.01;
-  const missingBolivarType = splits.some((s) => s.method === "BOLIVARES" && !s.bolivarType);
+  const missingBolivarType = splits.some(
+    (s) =>
+      (s.method === "BOLIVARES" || (s.method === "CASHEA" && s.casheaCurrency === "VES")) &&
+      !s.bolivarType
+  );
   const missingCasheaInfo = splits.some(
     (s) => s.method === "CASHEA" && !s.casheaReference.trim()
   );
@@ -548,7 +568,7 @@ export default function SaleForm({
                         <span className="text-wears-espresso/60">Inicial pagado en:</span>
                         <button
                           type="button"
-                          onClick={() => updateSplit(split.key, { casheaCurrency: "USD" })}
+                          onClick={() => updateSplit(split.key, { casheaCurrency: "USD", bolivarType: "" })}
                           className={`rounded-full border px-2.5 py-1 ${
                             split.casheaCurrency === "USD"
                               ? "border-wears-gold bg-wears-gold text-wears-black"
@@ -570,25 +590,30 @@ export default function SaleForm({
                           Bolívares
                         </button>
                       </div>
-                      <div className="flex items-center gap-1">
-                        <span className="text-xs text-wears-espresso/60">Financia Cashea $</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min={0}
-                          value={split.casheaFinancedUSD}
+
+                      {split.casheaCurrency === "VES" && (
+                        <select
+                          value={split.bolivarType}
                           onChange={(e) =>
-                            updateSplit(split.key, { casheaFinancedUSD: e.target.value })
+                            updateSplit(split.key, { bolivarType: e.target.value as BolivarTypeCode })
                           }
-                          placeholder="0.00"
-                          className="w-24 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
-                        />
-                        {effectiveRate && Number(split.casheaFinancedUSD) > 0 && (
-                          <span className="text-xs text-wears-espresso/50">
-                            ≈ {formatVES(round2((Number(split.casheaFinancedUSD) || 0) * effectiveRate))}
-                          </span>
-                        )}
+                          required
+                          className="rounded-lg border border-wears-tan/30 px-3 py-2 text-sm"
+                        >
+                          <option value="" disabled>
+                            Punto de venta o pago móvil
+                          </option>
+                          <option value="PUNTO_DE_VENTA">Punto de venta</option>
+                          <option value="PAGO_MOVIL">Pago móvil</option>
+                        </select>
+                      )}
+
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-wears-espresso/60">Financia Cashea</span>
+                        <b className="text-sm text-wears-black">{formatUSD(casheaAutoFinanced(split))}</b>
+                        <span className="text-xs text-wears-espresso/40">(automático)</span>
                       </div>
+
                       <input
                         type="text"
                         value={split.casheaReference}
@@ -616,7 +641,12 @@ export default function SaleForm({
                   <input
                     type="hidden"
                     name="splitBolivarType"
-                    value={split.method === "BOLIVARES" ? split.bolivarType : ""}
+                    value={
+                      split.method === "BOLIVARES" ||
+                      (split.method === "CASHEA" && split.casheaCurrency === "VES")
+                        ? split.bolivarType
+                        : ""
+                    }
                   />
                   <input
                     type="hidden"
@@ -626,7 +656,7 @@ export default function SaleForm({
                   <input
                     type="hidden"
                     name="splitCasheaFinancedUSD"
-                    value={split.method === "CASHEA" ? split.casheaFinancedUSD || "0" : "0"}
+                    value={split.method === "CASHEA" ? casheaAutoFinanced(split) : 0}
                   />
                   <input
                     type="hidden"
