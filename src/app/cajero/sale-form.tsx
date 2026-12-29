@@ -32,11 +32,9 @@ type PaymentSplit = {
   method: PaymentMethodCode;
   amountUSD: string;
   bolivarType: BolivarTypeCode;
-  /** Solo Cashea: en qué moneda pagó el cliente el inicial. */
+  /** Solo Cashea: en qué moneda pagó el cliente el inicial (amountUSD siempre se escribe en $; esto solo decide si se guarda/muestra también el equivalente en Bs). */
   casheaCurrency: CasheaCurrency;
-  /** Solo Cashea: lo que escribe el cajero, en casheaCurrency (no el equivalente en $). */
-  casheaNativeAmount: string;
-  /** Solo Cashea: lo que queda financiando Cashea (siempre en $). */
+  /** Solo Cashea: lo que queda financiando Cashea, siempre en $. */
   casheaFinancedUSD: string;
   /** Solo Cashea: número de orden/referencia que da Cashea. */
   casheaReference: string;
@@ -58,7 +56,6 @@ function newSplit(): PaymentSplit {
     amountUSD: "",
     bolivarType: "",
     casheaCurrency: "USD",
-    casheaNativeAmount: "",
     casheaFinancedUSD: "",
     casheaReference: "",
   };
@@ -194,31 +191,22 @@ export default function SaleForm({
     setSplits((prev) => (prev.length > 1 ? prev.filter((s) => s.key !== key) : prev));
   }
 
-  /** Equivalente en $ del inicial de Cashea, según la moneda elegida. */
-  function casheaInitialUSD(split: PaymentSplit): number {
-    if (split.casheaCurrency === "VES") {
-      const native = Number(split.casheaNativeAmount) || 0;
-      return effectiveRate ? round2(native / effectiveRate) : 0;
-    }
-    return Number(split.casheaNativeAmount) || 0;
-  }
-
   /**
-   * Monto en dólares que representa un pago. Cuando es el único método y
-   * no es bolívares ni Cashea, se asume el total del carrito (no hace
-   * falta escribirlo). En bolívares y Cashea siempre hay que escribir el
-   * monto, aunque sea el único pago, para calcular su equivalente.
+   * Monto en dólares que representa un pago. El cajero siempre escribe el
+   * monto en $ (incluso si el inicial de Cashea se recibió en bolívares, se
+   * anota su equivalente en $ y el sistema muestra la conversión a Bs al
+   * lado). Cuando es el único método y no es bolívares ni Cashea, se asume
+   * el total del carrito (no hace falta escribirlo).
    */
   function splitUSD(split: PaymentSplit, isOnly: boolean): number {
-    if (split.method === "CASHEA") return round2(casheaInitialUSD(split));
-    if (isOnly && split.method !== "BOLIVARES") return total;
+    if (isOnly && split.method !== "BOLIVARES" && split.method !== "CASHEA") return total;
     return Number(split.amountUSD) || 0;
   }
 
   /** Lo que este pago cubre del total de la venta: para Cashea, inicial + lo financiado. */
   function splitCoverageUSD(split: PaymentSplit, isOnly: boolean): number {
     if (split.method === "CASHEA") {
-      return round2(casheaInitialUSD(split) + (Number(split.casheaFinancedUSD) || 0));
+      return round2(splitUSD(split, isOnly) + (Number(split.casheaFinancedUSD) || 0));
     }
     return splitUSD(split, isOnly);
   }
@@ -510,7 +498,7 @@ export default function SaleForm({
                     ))}
                   </select>
 
-                  {split.method !== "CASHEA" && (!isOnly || split.method === "BOLIVARES") && split.method && (
+                  {(!isOnly || split.method === "BOLIVARES" || split.method === "CASHEA") && split.method && (
                     <div className="flex items-center gap-1">
                       <span className="text-xs text-wears-espresso/60">$</span>
                       <input
@@ -519,9 +507,14 @@ export default function SaleForm({
                         min={0}
                         value={split.amountUSD}
                         onChange={(e) => updateSplit(split.key, { amountUSD: e.target.value })}
-                        placeholder="Monto"
+                        placeholder={split.method === "CASHEA" ? "Inicial pagado" : "Monto"}
                         className="w-28 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
                       />
+                      {split.method === "CASHEA" && split.casheaCurrency === "VES" && effectiveRate && usdValue > 0 && (
+                        <span className="text-xs text-wears-espresso/50">
+                          ≈ {formatVES(usdValue * effectiveRate)}
+                        </span>
+                      )}
                     </div>
                   )}
 
@@ -552,6 +545,7 @@ export default function SaleForm({
                   {split.method === "CASHEA" && (
                     <div className="flex w-full flex-wrap items-center gap-2 rounded-lg bg-wears-gold/5 p-2">
                       <div className="flex items-center gap-1 text-xs">
+                        <span className="text-wears-espresso/60">Inicial pagado en:</span>
                         <button
                           type="button"
                           onClick={() => updateSplit(split.key, { casheaCurrency: "USD" })}
@@ -577,27 +571,6 @@ export default function SaleForm({
                         </button>
                       </div>
                       <div className="flex items-center gap-1">
-                        <span className="text-xs text-wears-espresso/60">
-                          {split.casheaCurrency === "VES" ? "Bs" : "$"}
-                        </span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min={0}
-                          value={split.casheaNativeAmount}
-                          onChange={(e) =>
-                            updateSplit(split.key, { casheaNativeAmount: e.target.value })
-                          }
-                          placeholder="Inicial pagado"
-                          className="w-28 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
-                        />
-                        {split.casheaCurrency === "VES" && effectiveRate && (
-                          <span className="text-xs text-wears-espresso/50">
-                            ≈ {formatUSD(casheaInitialUSD(split))}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1">
                         <span className="text-xs text-wears-espresso/60">Financia Cashea $</span>
                         <input
                           type="number"
@@ -610,6 +583,11 @@ export default function SaleForm({
                           placeholder="0.00"
                           className="w-24 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
                         />
+                        {effectiveRate && Number(split.casheaFinancedUSD) > 0 && (
+                          <span className="text-xs text-wears-espresso/50">
+                            ≈ {formatVES(round2((Number(split.casheaFinancedUSD) || 0) * effectiveRate))}
+                          </span>
+                        )}
                       </div>
                       <input
                         type="text"
