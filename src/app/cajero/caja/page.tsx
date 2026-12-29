@@ -11,6 +11,7 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
   BOLIVARES: "Bolívares",
   USDT: "USDT",
   BANESCO_PANAMA: "Banesco Panamá",
+  CASHEA: "Cashea",
 };
 
 const BOLIVAR_TYPE_LABEL: Record<string, string> = {

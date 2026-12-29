@@ -39,6 +39,7 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
   BOLIVARES: "Bolívares",
   USDT: "USDT",
   BANESCO_PANAMA: "Banesco Panamá",
+  CASHEA: "Cashea",
 };
 
 const BOLIVAR_TYPE_LABEL: Record<string, string> = {
@@ -55,9 +56,15 @@ const cartLineSchema = z.object({
 });
 
 const splitSchema = z.object({
-  method: z.enum(["EFECTIVO", "BOLIVARES", "USDT", "BANESCO_PANAMA"]),
+  method: z.enum(["EFECTIVO", "BOLIVARES", "USDT", "BANESCO_PANAMA", "CASHEA"]),
   amountUSD: z.coerce.number().min(0),
   bolivarType: z.union([z.literal(""), z.enum(["PUNTO_DE_VENTA", "PAGO_MOVIL"])]),
+  /** Solo CASHEA: en qué moneda pagó el cliente el inicial (amountUSD ya viene convertido a $). */
+  casheaCurrency: z.union([z.literal(""), z.enum(["USD", "VES"])]),
+  /** Solo CASHEA: lo que queda financiando Cashea, siempre en $. */
+  casheaFinancedUSD: z.coerce.number().min(0),
+  /** Solo CASHEA: número de orden/referencia que da Cashea. */
+  reference: z.string(),
 });
 
 const cartSaleSchema = z.object({
@@ -96,10 +103,16 @@ export async function registerCashierSale(
   const splitMethods = formData.getAll("splitMethod").map(String);
   const splitAmountsUSD = formData.getAll("splitAmountUSD").map(String);
   const splitBolivarTypes = formData.getAll("splitBolivarType").map(String);
+  const splitCasheaCurrencies = formData.getAll("splitCasheaCurrency").map(String);
+  const splitCasheaFinancedUSDs = formData.getAll("splitCasheaFinancedUSD").map(String);
+  const splitReferences = formData.getAll("splitReference").map(String);
   const splits = splitMethods.map((method, i) => ({
     method,
     amountUSD: splitAmountsUSD[i] || "0",
     bolivarType: splitBolivarTypes[i] || "",
+    casheaCurrency: splitCasheaCurrencies[i] || "",
+    casheaFinancedUSD: splitCasheaFinancedUSDs[i] || "0",
+    reference: splitReferences[i] || "",
   }));
 
   const parsed = cartSaleSchema.safeParse({
@@ -172,9 +185,12 @@ export async function registerCashierSale(
 
   const total = [...merged.values()].reduce((s, l) => s + l.unitPrice * l.quantity, 0);
 
-  // Si algún pago es en bolívares, hace falta la tasa vigente para mostrar
-  // y guardar a cuántos bolívares equivale lo que el cajero cobró en dólares.
-  const needsRate = rawSplits.some((s) => s.method === "BOLIVARES");
+  // Si algún pago es en bolívares (o el inicial de Cashea se pagó en
+  // bolívares), hace falta la tasa vigente para mostrar y guardar a cuántos
+  // bolívares equivale lo que el cajero cobró en dólares.
+  const needsRate = rawSplits.some(
+    (s) => s.method === "BOLIVARES" || (s.method === "CASHEA" && s.casheaCurrency === "VES")
+  );
   const effectiveRate = needsRate ? await getEffectiveRate() : null;
   if (needsRate && !effectiveRate) {
     return {
@@ -188,6 +204,12 @@ export async function registerCashierSale(
   if (missingBolivarType) {
     return { error: "Elige si el pago en bolívares fue por punto de venta o pago móvil." };
   }
+  const missingCasheaReference = rawSplits.some(
+    (s) => s.method === "CASHEA" && !s.reference.trim()
+  );
+  if (missingCasheaReference) {
+    return { error: "Anota el número de orden/referencia de Cashea." };
+  }
 
   const finalSplits = rawSplits.map((s) => {
     if (s.method === "BOLIVARES") {
@@ -198,6 +220,21 @@ export async function registerCashierSale(
         amountVES: Math.round(s.amountUSD * rate * 100) / 100,
         exchangeRate: rate,
         bolivarType: s.bolivarType as "PUNTO_DE_VENTA" | "PAGO_MOVIL",
+        casheaFinancedUSD: null as number | null,
+        reference: null as string | null,
+      };
+    }
+    if (s.method === "CASHEA") {
+      const isVES = s.casheaCurrency === "VES";
+      const rate = isVES ? effectiveRate!.rate : null;
+      return {
+        method: s.method,
+        amountUSD: s.amountUSD,
+        amountVES: isVES ? Math.round(s.amountUSD * rate! * 100) / 100 : null,
+        exchangeRate: rate,
+        bolivarType: null,
+        casheaFinancedUSD: s.casheaFinancedUSD,
+        reference: s.reference.trim(),
       };
     }
     return {
@@ -206,10 +243,15 @@ export async function registerCashierSale(
       amountVES: null,
       exchangeRate: null,
       bolivarType: null,
+      casheaFinancedUSD: null as number | null,
+      reference: null as string | null,
     };
   });
 
-  const splitTotal = finalSplits.reduce((s, p) => s + p.amountUSD, 0);
+  const splitTotal = finalSplits.reduce(
+    (s, p) => s + p.amountUSD + (p.casheaFinancedUSD ?? 0),
+    0
+  );
   if (Math.abs(splitTotal - total) > AMOUNT_TOLERANCE_USD) {
     return {
       error: `La suma de los pagos (${formatUSD(splitTotal)}) no coincide con el total de la venta (${formatUSD(
@@ -284,6 +326,8 @@ export async function registerCashierSale(
           amountVES: split.amountVES,
           exchangeRate: split.exchangeRate,
           bolivarType: split.bolivarType,
+          casheaFinancedUSD: split.casheaFinancedUSD,
+          reference: split.reference,
           createdByUserId: session.userId,
         },
       });
@@ -304,6 +348,12 @@ export async function registerCashierSale(
       if (s.method === "BOLIVARES") {
         const sub = s.bolivarType ? ` — ${BOLIVAR_TYPE_LABEL[s.bolivarType]}` : "";
         return `${PAYMENT_METHOD_LABEL[s.method]}${sub} ${formatUSD(s.amountUSD)} (${formatVES(s.amountVES!)})`;
+      }
+      if (s.method === "CASHEA") {
+        const vesPart = s.amountVES != null ? ` (${formatVES(s.amountVES)})` : "";
+        return `Cashea: inicial ${formatUSD(s.amountUSD)}${vesPart} + financiado ${formatUSD(
+          s.casheaFinancedUSD ?? 0
+        )} (Ref. ${s.reference})`;
       }
       return `${PAYMENT_METHOD_LABEL[s.method] ?? s.method} ${formatUSD(s.amountUSD)}`;
     })
@@ -619,6 +669,27 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
   );
 
   const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+  // Cashea: lo financiado de este cierre (no es dinero de esta caja) y el
+  // saldo total que Cashea debe (histórico, de todas las cajas).
+  const closingGroupIds = [...new Set(pendingSales.map((s) => s.groupId).filter((g): g is string => !!g))];
+  const [casheaFinancedTodayAgg, casheaFinancedAllAgg, casheaSettledAllAgg] = await Promise.all([
+    closingGroupIds.length
+      ? prisma.salePayment.aggregate({
+          where: { saleGroupId: { in: closingGroupIds }, method: "CASHEA" },
+          _sum: { casheaFinancedUSD: true },
+        })
+      : null,
+    prisma.salePayment.aggregate({
+      where: { method: "CASHEA" },
+      _sum: { casheaFinancedUSD: true },
+    }),
+    prisma.casheaSettlement.aggregate({ _sum: { amountUSD: true } }),
+  ]);
+  const casheaFinancedToday = round2(casheaFinancedTodayAgg?._sum.casheaFinancedUSD ?? 0);
+  const casheaPendingTotal = round2(
+    (casheaFinancedAllAgg._sum.casheaFinancedUSD ?? 0) - (casheaSettledAllAgg._sum.amountUSD ?? 0)
+  );
   const expenseTotal = round2(pendingExpenses.reduce((s, e) => s + e.amountUSD, 0));
   const expensesByMethod: Record<string, { amountUSD: number; amountVES: number }> = {};
   for (const e of pendingExpenses) {
@@ -695,7 +766,11 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
       v.expenses > 0
         ? `    · Gastos/inversiones: -${formatUSD(v.expenses)}${v.expensesVES > 0 ? ` (-${formatVES(v.expensesVES)})` : ""} → neto ${formatUSD(v.net)}`
         : null;
-    return [mainLine, ...subLines, ...(expenseLine ? [expenseLine] : [])];
+    const casheaLine =
+      method === "CASHEA" && casheaFinancedToday > 0
+        ? `    · Financiado por Cashea (no es dinero de esta caja): ${formatUSD(casheaFinancedToday)}`
+        : null;
+    return [mainLine, ...subLines, ...(expenseLine ? [expenseLine] : []), ...(casheaLine ? [casheaLine] : [])];
   });
   const detailLines = pendingSales.map((s, i) => {
     const label = s.groupId ? labelByGroupId.get(s.groupId) : undefined;
@@ -721,6 +796,7 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     ...(pendingExpenses.length
       ? ["", `Gastos e inversiones (${pendingExpenses.length}): -${formatUSD(expenseTotal)}`, ...expenseLines]
       : []),
+    ...(casheaPendingTotal > 0 ? ["", `Cashea nos debe en total: ${formatUSD(casheaPendingTotal)}`] : []),
     "",
     "Detalle:",
     ...detailLines,
@@ -769,10 +845,12 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
         expenses: v.expenses,
         expensesVES: v.expensesVES,
         net: v.net,
+        casheaFinanced: method === "CASHEA" ? casheaFinancedToday : undefined,
       };
     }),
     commissionTotal,
     expenseTotal,
+    casheaPendingTotal,
     expenses: pendingExpenses.map((e) => ({
       type: e.type,
       description: e.description,

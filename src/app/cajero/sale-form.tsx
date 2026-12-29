@@ -8,6 +8,10 @@ import ReceiptModal from "./receipt-modal";
 
 const initialState: FormState = {};
 
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
 type CartLine = {
   productId: string;
   name: string;
@@ -19,14 +23,23 @@ type CartLine = {
   sellerId: string;
 };
 
-type PaymentMethodCode = "" | "EFECTIVO" | "BOLIVARES" | "USDT" | "BANESCO_PANAMA";
+type PaymentMethodCode = "" | "EFECTIVO" | "BOLIVARES" | "USDT" | "BANESCO_PANAMA" | "CASHEA";
 type BolivarTypeCode = "" | "PUNTO_DE_VENTA" | "PAGO_MOVIL";
+type CasheaCurrency = "USD" | "VES";
 
 type PaymentSplit = {
   key: number;
   method: PaymentMethodCode;
   amountUSD: string;
   bolivarType: BolivarTypeCode;
+  /** Solo Cashea: en qué moneda pagó el cliente el inicial. */
+  casheaCurrency: CasheaCurrency;
+  /** Solo Cashea: lo que escribe el cajero, en casheaCurrency (no el equivalente en $). */
+  casheaNativeAmount: string;
+  /** Solo Cashea: lo que queda financiando Cashea (siempre en $). */
+  casheaFinancedUSD: string;
+  /** Solo Cashea: número de orden/referencia que da Cashea. */
+  casheaReference: string;
 };
 
 const PAYMENT_METHOD_OPTIONS: { value: PaymentMethodCode; label: string }[] = [
@@ -34,11 +47,21 @@ const PAYMENT_METHOD_OPTIONS: { value: PaymentMethodCode; label: string }[] = [
   { value: "BOLIVARES", label: "Bolívares" },
   { value: "USDT", label: "USDT" },
   { value: "BANESCO_PANAMA", label: "Banesco Panamá" },
+  { value: "CASHEA", label: "Cashea" },
 ];
 
 let splitKeySeq = 0;
 function newSplit(): PaymentSplit {
-  return { key: ++splitKeySeq, method: "", amountUSD: "", bolivarType: "" };
+  return {
+    key: ++splitKeySeq,
+    method: "",
+    amountUSD: "",
+    bolivarType: "",
+    casheaCurrency: "USD",
+    casheaNativeAmount: "",
+    casheaFinancedUSD: "",
+    casheaReference: "",
+  };
 }
 
 export default function SaleForm({
@@ -171,23 +194,48 @@ export default function SaleForm({
     setSplits((prev) => (prev.length > 1 ? prev.filter((s) => s.key !== key) : prev));
   }
 
+  /** Equivalente en $ del inicial de Cashea, según la moneda elegida. */
+  function casheaInitialUSD(split: PaymentSplit): number {
+    if (split.casheaCurrency === "VES") {
+      const native = Number(split.casheaNativeAmount) || 0;
+      return effectiveRate ? round2(native / effectiveRate) : 0;
+    }
+    return Number(split.casheaNativeAmount) || 0;
+  }
+
   /**
    * Monto en dólares que representa un pago. Cuando es el único método y
-   * no es bolívares, se asume el total del carrito (no hace falta
-   * escribirlo). En bolívares siempre hay que escribir el monto en
-   * dólares, aunque sea el único pago, para calcular su equivalente.
+   * no es bolívares ni Cashea, se asume el total del carrito (no hace
+   * falta escribirlo). En bolívares y Cashea siempre hay que escribir el
+   * monto, aunque sea el único pago, para calcular su equivalente.
    */
   function splitUSD(split: PaymentSplit, isOnly: boolean): number {
+    if (split.method === "CASHEA") return round2(casheaInitialUSD(split));
     if (isOnly && split.method !== "BOLIVARES") return total;
     return Number(split.amountUSD) || 0;
   }
 
-  const assignedUSD = splits.reduce((s, sp) => s + splitUSD(sp, splits.length === 1), 0);
+  /** Lo que este pago cubre del total de la venta: para Cashea, inicial + lo financiado. */
+  function splitCoverageUSD(split: PaymentSplit, isOnly: boolean): number {
+    if (split.method === "CASHEA") {
+      return round2(casheaInitialUSD(split) + (Number(split.casheaFinancedUSD) || 0));
+    }
+    return splitUSD(split, isOnly);
+  }
+
+  const assignedUSD = splits.reduce(
+    (s, sp) => s + splitCoverageUSD(sp, splits.length === 1),
+    0
+  );
   const remainingUSD = total - assignedUSD;
   const amountsMatch = Math.abs(remainingUSD) < 0.01;
   const missingBolivarType = splits.some((s) => s.method === "BOLIVARES" && !s.bolivarType);
+  const missingCasheaInfo = splits.some(
+    (s) => s.method === "CASHEA" && !s.casheaReference.trim()
+  );
   const missingSeller = cart.some((l) => l.commissionEligible && !l.sellerId);
-  const showAssignedHint = splits.length > 1 || splits.some((s) => s.method === "BOLIVARES");
+  const showAssignedHint =
+    splits.length > 1 || splits.some((s) => s.method === "BOLIVARES" || s.method === "CASHEA");
 
   return (
     <>
@@ -462,7 +510,7 @@ export default function SaleForm({
                     ))}
                   </select>
 
-                  {(!isOnly || split.method === "BOLIVARES") && split.method && (
+                  {split.method !== "CASHEA" && (!isOnly || split.method === "BOLIVARES") && split.method && (
                     <div className="flex items-center gap-1">
                       <span className="text-xs text-wears-espresso/60">$</span>
                       <input
@@ -501,6 +549,79 @@ export default function SaleForm({
                     </>
                   )}
 
+                  {split.method === "CASHEA" && (
+                    <div className="flex w-full flex-wrap items-center gap-2 rounded-lg bg-wears-gold/5 p-2">
+                      <div className="flex items-center gap-1 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => updateSplit(split.key, { casheaCurrency: "USD" })}
+                          className={`rounded-full border px-2.5 py-1 ${
+                            split.casheaCurrency === "USD"
+                              ? "border-wears-gold bg-wears-gold text-wears-black"
+                              : "border-wears-tan/40"
+                          }`}
+                        >
+                          Efectivo $
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!effectiveRate}
+                          onClick={() => updateSplit(split.key, { casheaCurrency: "VES" })}
+                          className={`rounded-full border px-2.5 py-1 disabled:cursor-not-allowed disabled:opacity-40 ${
+                            split.casheaCurrency === "VES"
+                              ? "border-wears-gold bg-wears-gold text-wears-black"
+                              : "border-wears-tan/40"
+                          }`}
+                        >
+                          Bolívares
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-wears-espresso/60">
+                          {split.casheaCurrency === "VES" ? "Bs" : "$"}
+                        </span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={split.casheaNativeAmount}
+                          onChange={(e) =>
+                            updateSplit(split.key, { casheaNativeAmount: e.target.value })
+                          }
+                          placeholder="Inicial pagado"
+                          className="w-28 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
+                        />
+                        {split.casheaCurrency === "VES" && effectiveRate && (
+                          <span className="text-xs text-wears-espresso/50">
+                            ≈ {formatUSD(casheaInitialUSD(split))}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-wears-espresso/60">Financia Cashea $</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={split.casheaFinancedUSD}
+                          onChange={(e) =>
+                            updateSplit(split.key, { casheaFinancedUSD: e.target.value })
+                          }
+                          placeholder="0.00"
+                          className="w-24 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={split.casheaReference}
+                        onChange={(e) => updateSplit(split.key, { casheaReference: e.target.value })}
+                        placeholder="N.º de orden Cashea"
+                        required
+                        className="w-36 rounded-lg border border-wears-tan/30 px-2 py-1.5 text-sm"
+                      />
+                    </div>
+                  )}
+
                   {splits.length > 1 && (
                     <button
                       type="button"
@@ -518,6 +639,21 @@ export default function SaleForm({
                     type="hidden"
                     name="splitBolivarType"
                     value={split.method === "BOLIVARES" ? split.bolivarType : ""}
+                  />
+                  <input
+                    type="hidden"
+                    name="splitCasheaCurrency"
+                    value={split.method === "CASHEA" ? split.casheaCurrency : ""}
+                  />
+                  <input
+                    type="hidden"
+                    name="splitCasheaFinancedUSD"
+                    value={split.method === "CASHEA" ? split.casheaFinancedUSD || "0" : "0"}
+                  />
+                  <input
+                    type="hidden"
+                    name="splitReference"
+                    value={split.method === "CASHEA" ? split.casheaReference : ""}
                   />
                 </div>
               );
@@ -548,6 +684,7 @@ export default function SaleForm({
                 cart.length === 0 ||
                 !amountsMatch ||
                 missingBolivarType ||
+                missingCasheaInfo ||
                 missingSeller
               }
               className="rounded-full bg-wears-gold px-5 py-2 text-sm font-medium text-wears-black hover:bg-wears-tan disabled:opacity-50"

@@ -17,6 +17,8 @@ export type ClosingEmailMethodRow = {
   expenses: number;
   expensesVES: number;
   net: number;
+  /** Solo Cashea: lo que además queda financiando Cashea (no es dinero de esta caja). */
+  casheaFinanced?: number;
 };
 
 export type ClosingEmailExpenseRow = {
@@ -45,6 +47,8 @@ export type ClosingEmailData = {
   expenseTotal: number;
   expenses: ClosingEmailExpenseRow[];
   details: ClosingEmailDetailRow[];
+  /** Lo que Cashea nos debe en total (histórico, no solo de este cierre). */
+  casheaPendingTotal?: number;
 };
 
 const NAVY = "#0a1830";
@@ -97,6 +101,14 @@ export function buildClosingEmailHtml(data: ClosingEmailData): string {
           <span>${formatUSD(m.net)}</span>
         </div>`
           : "";
+      const casheaRow =
+        m.casheaFinanced && m.casheaFinanced > 0
+          ? `
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;padding:4px 0 4px 16px;font-size:12px;color:#b7791f;">
+          <span>Financiado por Cashea (no es dinero de esta caja)</span>
+          <span>${formatUSD(m.casheaFinanced)}</span>
+        </div>`
+          : "";
       return `
       <div style="border-bottom:1px solid ${BORDER};padding:10px 0;">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;">
@@ -108,6 +120,7 @@ export function buildClosingEmailHtml(data: ClosingEmailData): string {
         <div style="font-size:11px;color:${MUTED_LIGHT};">${m.count} pago${m.count === 1 ? "" : "s"}</div>
         ${subRows}
         ${expenseRow}
+        ${casheaRow}
       </div>`;
     })
     .join("");
@@ -170,6 +183,15 @@ export function buildClosingEmailHtml(data: ClosingEmailData): string {
     <div style="padding:8px 24px 20px;">
       <h2 style="font-size:14px;font-weight:700;color:${NAVY};margin:16px 0 6px;">Por método de pago</h2>
       ${methodRowsHtml}
+
+      ${
+        data.casheaPendingTotal != null && data.casheaPendingTotal > 0
+          ? `<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;background:#fdf0da;border-radius:10px;padding:10px 14px;margin-top:10px;font-size:12px;color:#b7791f;">
+              <span>Cashea nos debe en total (histórico)</span>
+              <span style="font-weight:700;">${formatUSD(data.casheaPendingTotal)}</span>
+            </div>`
+          : ""
+      }
 
       ${
         data.expenses.length

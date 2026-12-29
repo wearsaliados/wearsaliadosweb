@@ -21,6 +21,7 @@ enum PaymentMethod {
   BOLIVARES
   USDT
   BANESCO_PANAMA
+  CASHEA
 }
 
 enum ExpenseType {
@@ -120,6 +121,7 @@ model User {
   commissionPayments CommissionPayment[]
   salePayments       SalePayment[]
   cashExpenses       CashExpense[]
+  casheaSettlements  CasheaSettlement[]
 }
 
 model Cashier {
@@ -354,11 +356,29 @@ model SalePayment {
   amountVES       Float?
   exchangeRate    Float?
   bolivarType     BolivarPaymentType?
+  /// Solo method = CASHEA: lo que queda financiando Cashea (no es dinero
+  /// recibido hoy en caja, es una cuenta por cobrar aparte).
+  casheaFinancedUSD Float?
+  /// Solo method = CASHEA por ahora: número de orden/referencia del método.
+  reference       String?
   createdByUserId String?
   createdBy       User?         @relation(fields: [createdByUserId], references: [id])
   createdAt       DateTime      @default(now())
 
   @@index([saleGroupId])
+}
+
+/// Un pago que Cashea le hace a la tienda para saldar (total o
+/// parcialmente) lo que financió en ventas anteriores. El saldo pendiente
+/// que Cashea debe es: suma de SalePayment.casheaFinancedUSD − suma de
+/// CasheaSettlement.amountUSD.
+model CasheaSettlement {
+  id              String   @id @default(cuid())
+  amountUSD       Float
+  note            String?
+  createdByUserId String?
+  createdBy       User?    @relation(fields: [createdByUserId], references: [id])
+  createdAt       DateTime @default(now())
 }
 
 /// Fila única (id fijo "singleton") con la tasa del bolívar frente al dólar
