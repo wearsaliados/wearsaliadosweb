@@ -147,6 +147,11 @@ export default async function CajeroCajaPage() {
                         ))}
                       </div>
                     )}
+                    {v?.casheaFinanced != null && v.casheaFinanced > 0 && (
+                      <p className="mt-1 border-t border-wears-tan/20 pt-1 text-xs text-amber-700">
+                        Financiado por Cashea: {formatUSD(v.casheaFinanced)}
+                      </p>
+                    )}
                     {exp > 0 && (
                       <p className="mt-1 border-t border-wears-tan/20 pt-1 text-xs text-red-600">
                         − {formatUSD(exp)} gastos → neto {formatUSD((v?.total ?? 0) - exp)}

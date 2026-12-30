@@ -672,23 +672,17 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
 
   const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-  // Cashea: lo financiado de este cierre (no es dinero de esta caja) y el
-  // saldo total que Cashea debe (histórico, de todas las cajas).
-  const closingGroupIds = [...new Set(pendingSales.map((s) => s.groupId).filter((g): g is string => !!g))];
-  const [casheaFinancedTodayAgg, casheaFinancedAllAgg, casheaSettledAllAgg] = await Promise.all([
-    closingGroupIds.length
-      ? prisma.salePayment.aggregate({
-          where: { saleGroupId: { in: closingGroupIds }, method: "CASHEA" },
-          _sum: { casheaFinancedUSD: true },
-        })
-      : null,
+  // Cashea: lo financiado de este cierre (no es dinero de esta caja, ya
+  // viene en totalByMethod.CASHEA.casheaFinanced) y el saldo total que
+  // Cashea debe (histórico, de todas las cajas).
+  const casheaFinancedToday = round2(totalByMethod["CASHEA"]?.casheaFinanced ?? 0);
+  const [casheaFinancedAllAgg, casheaSettledAllAgg] = await Promise.all([
     prisma.salePayment.aggregate({
       where: { method: "CASHEA" },
       _sum: { casheaFinancedUSD: true },
     }),
     prisma.casheaSettlement.aggregate({ _sum: { amountUSD: true } }),
   ]);
-  const casheaFinancedToday = round2(casheaFinancedTodayAgg?._sum.casheaFinancedUSD ?? 0);
   const casheaPendingTotal = round2(
     (casheaFinancedAllAgg._sum.casheaFinancedUSD ?? 0) - (casheaSettledAllAgg._sum.amountUSD ?? 0)
   );

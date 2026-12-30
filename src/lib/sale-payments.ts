@@ -2,7 +2,14 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 
 type Totals = { total: number; count: number; totalVES: number };
-export type MethodTotals = Record<string, Totals & { byBolivarType?: Record<string, Totals> }>;
+export type MethodTotals = Record<
+  string,
+  Totals & {
+    byBolivarType?: Record<string, Totals>;
+    /** Solo CASHEA: lo que además queda financiando Cashea (no es dinero de esta caja). */
+    casheaFinanced?: number;
+  }
+>;
 
 type SaleForBreakdown = {
   groupId: string | null;
@@ -41,12 +48,16 @@ export async function getPaymentBreakdown<T extends SaleForBreakdown>(
     method: string,
     amountUSD: number,
     amountVES: number,
-    bolivarType?: string | null
+    bolivarType?: string | null,
+    casheaFinancedUSD?: number | null
   ) {
     const current = totalByMethod[method] ?? { total: 0, count: 0, totalVES: 0 };
     current.total += amountUSD;
     current.count += 1;
     current.totalVES += amountVES;
+    if (casheaFinancedUSD) {
+      current.casheaFinanced = (current.casheaFinanced ?? 0) + casheaFinancedUSD;
+    }
     if (bolivarType) {
       current.byBolivarType = current.byBolivarType ?? {};
       const sub = current.byBolivarType[bolivarType] ?? { total: 0, count: 0, totalVES: 0 };
@@ -64,7 +75,7 @@ export async function getPaymentBreakdown<T extends SaleForBreakdown>(
       if (handledGroups.has(sale.groupId)) continue;
       handledGroups.add(sale.groupId);
       for (const p of groupPayments) {
-        addMethod(p.method, p.amountUSD, p.amountVES ?? 0, p.bolivarType);
+        addMethod(p.method, p.amountUSD, p.amountVES ?? 0, p.bolivarType, p.casheaFinancedUSD);
       }
       labelByGroupId.set(
         sale.groupId,
