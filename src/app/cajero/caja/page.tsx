@@ -17,6 +17,7 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
 const BOLIVAR_TYPE_LABEL: Record<string, string> = {
   PUNTO_DE_VENTA: "Punto de venta",
   PAGO_MOVIL: "Pago móvil",
+  EFECTIVO: "Efectivo",
 };
 
 const TYPE_LABEL: Record<string, string> = { GASTO: "Gasto", INVERSION: "Inversión" };
@@ -83,6 +84,16 @@ export default async function CajeroCajaPage() {
       combinedByBolivarType.set(type, cur);
     }
   }
+  // El inicial de Cashea pagado en efectivo también es dinero físico en
+  // caja: se suma al total de Efectivo normal (solo si hubo algo así en
+  // este lote; si no, no se muestra una tarjeta "Efectivo" duplicada).
+  const combinedEfectivo = combinedByBolivarType.get("EFECTIVO");
+  const baseEfectivo = totalByMethod["EFECTIVO"];
+  if (combinedEfectivo && baseEfectivo) {
+    combinedEfectivo.total += baseEfectivo.total;
+    combinedEfectivo.totalVES += baseEfectivo.totalVES;
+    combinedEfectivo.count += baseEfectivo.count;
+  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -141,8 +152,8 @@ export default async function CajeroCajaPage() {
                       <div className="mt-1 flex flex-col gap-0.5 border-t border-wears-tan/20 pt-1">
                         {Object.entries(v.byBolivarType).map(([type, sv]) => (
                           <p key={type} className="text-[11px] text-wears-espresso/60">
-                            {BOLIVAR_TYPE_LABEL[type] ?? type}: {formatUSD(sv.total)} —{" "}
-                            {formatVES(sv.totalVES)} ({sv.count})
+                            {BOLIVAR_TYPE_LABEL[type] ?? type}: {formatUSD(sv.total)}
+                            {sv.totalVES > 0 && <> — {formatVES(sv.totalVES)}</>} ({sv.count})
                           </p>
                         ))}
                       </div>

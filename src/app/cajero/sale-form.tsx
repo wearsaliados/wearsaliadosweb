@@ -24,7 +24,7 @@ type CartLine = {
 };
 
 type PaymentMethodCode = "" | "EFECTIVO" | "BOLIVARES" | "USDT" | "BANESCO_PANAMA" | "CASHEA";
-type BolivarTypeCode = "" | "PUNTO_DE_VENTA" | "PAGO_MOVIL";
+type BolivarTypeCode = "" | "PUNTO_DE_VENTA" | "PAGO_MOVIL" | "EFECTIVO";
 type CasheaCurrency = "USD" | "VES";
 
 type PaymentSplit = {
@@ -642,10 +642,13 @@ export default function SaleForm({
                     type="hidden"
                     name="splitBolivarType"
                     value={
-                      split.method === "BOLIVARES" ||
-                      (split.method === "CASHEA" && split.casheaCurrency === "VES")
+                      split.method === "BOLIVARES"
                         ? split.bolivarType
-                        : ""
+                        : split.method === "CASHEA"
+                          ? split.casheaCurrency === "VES"
+                            ? split.bolivarType
+                            : "EFECTIVO"
+                          : ""
                     }
                   />
                   <input

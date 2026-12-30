@@ -11,6 +11,12 @@ export type MethodTotals = Record<
   }
 >;
 
+const BOLIVAR_TYPE_LABEL: Record<string, string> = {
+  PUNTO_DE_VENTA: "Punto de venta",
+  PAGO_MOVIL: "Pago móvil",
+  EFECTIVO: "Efectivo",
+};
+
 type SaleForBreakdown = {
   groupId: string | null;
   paymentMethod: string | null;
@@ -83,7 +89,7 @@ export async function getPaymentBreakdown<T extends SaleForBreakdown>(
           .map((p) => {
             const base = labelFor(p.method);
             if (p.bolivarType) {
-              const sub = p.bolivarType === "PUNTO_DE_VENTA" ? "Punto de venta" : "Pago móvil";
+              const sub = BOLIVAR_TYPE_LABEL[p.bolivarType] ?? p.bolivarType;
               return `${base} (${sub})`;
             }
             return base;

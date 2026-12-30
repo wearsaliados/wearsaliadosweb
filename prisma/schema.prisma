@@ -32,6 +32,8 @@ enum ExpenseType {
 enum BolivarPaymentType {
   PUNTO_DE_VENTA
   PAGO_MOVIL
+  /// Solo para el inicial de Cashea pagado en dólares en efectivo (no es un pago en bolívares).
+  EFECTIVO
 }
 
 enum LocationType {

@@ -45,6 +45,7 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
 const BOLIVAR_TYPE_LABEL: Record<string, string> = {
   PUNTO_DE_VENTA: "Punto de venta",
   PAGO_MOVIL: "Pago móvil",
+  EFECTIVO: "Efectivo",
 };
 
 const cartLineSchema = z.object({
@@ -58,7 +59,7 @@ const cartLineSchema = z.object({
 const splitSchema = z.object({
   method: z.enum(["EFECTIVO", "BOLIVARES", "USDT", "BANESCO_PANAMA", "CASHEA"]),
   amountUSD: z.coerce.number().min(0),
-  bolivarType: z.union([z.literal(""), z.enum(["PUNTO_DE_VENTA", "PAGO_MOVIL"])]),
+  bolivarType: z.union([z.literal(""), z.enum(["PUNTO_DE_VENTA", "PAGO_MOVIL", "EFECTIVO"])]),
   /** Solo CASHEA: en qué moneda pagó el cliente el inicial (amountUSD ya viene convertido a $). */
   casheaCurrency: z.union([z.literal(""), z.enum(["USD", "VES"])]),
   /** Solo CASHEA: lo que queda financiando Cashea, siempre en $. */
@@ -234,7 +235,10 @@ export async function registerCashierSale(
         amountUSD: s.amountUSD,
         amountVES: isVES ? Math.round(s.amountUSD * rate! * 100) / 100 : null,
         exchangeRate: rate,
-        bolivarType: isVES ? (s.bolivarType as "PUNTO_DE_VENTA" | "PAGO_MOVIL") : null,
+        bolivarType: (isVES ? s.bolivarType : "EFECTIVO") as
+          | "PUNTO_DE_VENTA"
+          | "PAGO_MOVIL"
+          | "EFECTIVO",
         casheaFinancedUSD: s.casheaFinancedUSD,
         reference: s.reference.trim(),
       };
@@ -732,6 +736,16 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
       combinedByBolivarType.set(type, cur);
     }
   }
+  // El inicial de Cashea pagado en efectivo también es dinero físico en
+  // caja: se suma al total de Efectivo normal (solo si hubo algo así en
+  // este cierre; si no, no se agrega una fila "Efectivo" duplicada).
+  const combinedEfectivo = combinedByBolivarType.get("EFECTIVO");
+  const baseEfectivo = totalByMethod["EFECTIVO"];
+  if (combinedEfectivo && baseEfectivo) {
+    combinedEfectivo.total = round2(combinedEfectivo.total + baseEfectivo.total);
+    combinedEfectivo.totalVES = round2(combinedEfectivo.totalVES + baseEfectivo.totalVES);
+    combinedEfectivo.count += baseEfectivo.count;
+  }
   const bolivarTypeTotals = [...combinedByBolivarType.entries()].map(([type, sv]) => ({
     label: BOLIVAR_TYPE_LABEL[type] ?? type,
     total: sv.total,
@@ -775,10 +789,10 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     };
     const vesPart = v.totalVES > 0 ? ` — ${formatVES(v.totalVES)}` : "";
     const mainLine = `- ${PAYMENT_METHOD_LABEL[method] ?? method}: ${formatUSD(v.total)}${vesPart} (${v.count} pago${v.count === 1 ? "" : "s"})`;
-    const subLines = Object.entries(v.byBolivarType ?? {}).map(
-      ([type, sv]) =>
-        `    · ${BOLIVAR_TYPE_LABEL[type] ?? type}: ${formatUSD(sv.total)} — ${formatVES(sv.totalVES)} (${sv.count} pago${sv.count === 1 ? "" : "s"})`
-    );
+    const subLines = Object.entries(v.byBolivarType ?? {}).map(([type, sv]) => {
+      const subVesPart = sv.totalVES > 0 ? ` — ${formatVES(sv.totalVES)}` : "";
+      return `    · ${BOLIVAR_TYPE_LABEL[type] ?? type}: ${formatUSD(sv.total)}${subVesPart} (${sv.count} pago${sv.count === 1 ? "" : "s"})`;
+    });
     const expenseLine =
       v.expenses > 0
         ? `    · Gastos/inversiones: -${formatUSD(v.expenses)}${v.expensesVES > 0 ? ` (-${formatVES(v.expensesVES)})` : ""} → neto ${formatUSD(v.net)}`
