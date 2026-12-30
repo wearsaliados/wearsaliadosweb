@@ -49,6 +49,8 @@ export type ClosingEmailData = {
   details: ClosingEmailDetailRow[];
   /** Lo que Cashea nos debe en total (histórico, no solo de este cierre). */
   casheaPendingTotal?: number;
+  /** Punto de venta / pago móvil combinados de todos los métodos (Bolívares + Cashea). */
+  bolivarTypeTotals?: { label: string; total: number; totalVES: number; count: number }[];
 };
 
 const NAVY = "#0a1830";
@@ -183,6 +185,21 @@ export function buildClosingEmailHtml(data: ClosingEmailData): string {
     <div style="padding:8px 24px 20px;">
       <h2 style="font-size:14px;font-weight:700;color:${NAVY};margin:16px 0 6px;">Por método de pago</h2>
       ${methodRowsHtml}
+
+      ${
+        data.bolivarTypeTotals && data.bolivarTypeTotals.length > 0
+          ? `<h2 style="font-size:13px;font-weight:700;color:${NAVY};margin:14px 0 6px;">Punto de venta / pago móvil (todos los métodos)</h2>
+            ${data.bolivarTypeTotals
+              .map(
+                (b) => `
+              <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;border-bottom:1px solid ${BORDER};padding:8px 0;font-size:13px;">
+                <span style="color:${MUTED};">${escapeHtml(b.label)} <span style="color:${MUTED_LIGHT};font-size:11px;">(${b.count} pago${b.count === 1 ? "" : "s"})</span></span>
+                <span style="font-weight:700;color:${NAVY};">${formatUSD(b.total)}${b.totalVES > 0 ? ` <span style="font-weight:400;color:${MUTED_LIGHT};font-size:12px;">· ${formatVES(b.totalVES)}</span>` : ""}</span>
+              </div>`
+              )
+              .join("")}`
+          : ""
+      }
 
       ${
         data.casheaPendingTotal != null && data.casheaPendingTotal > 0

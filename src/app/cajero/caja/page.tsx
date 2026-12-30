@@ -69,6 +69,21 @@ export default async function CajeroCajaPage() {
   const methodKeys = [...new Set([...Object.keys(totalByMethod), ...expensesByMethod.keys()])];
   const netTotal = totalUSD - expenseTotal;
 
+  // Punto de venta y pago móvil combinados de todos los métodos que los
+  // usan (Bolívares y Cashea), para cuadrar cada terminal/cuenta sin tener
+  // que sumar manualmente tarjeta por tarjeta.
+  const combinedByBolivarType = new Map<string, { total: number; totalVES: number; count: number }>();
+  for (const v of Object.values(totalByMethod)) {
+    if (!v.byBolivarType) continue;
+    for (const [type, sv] of Object.entries(v.byBolivarType)) {
+      const cur = combinedByBolivarType.get(type) ?? { total: 0, totalVES: 0, count: 0 };
+      cur.total += sv.total;
+      cur.totalVES += sv.totalVES;
+      cur.count += sv.count;
+      combinedByBolivarType.set(type, cur);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-8">
       <div>
@@ -141,6 +156,24 @@ export default async function CajeroCajaPage() {
                 );
               })}
             </div>
+            {combinedByBolivarType.size > 0 && (
+              <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {[...combinedByBolivarType.entries()].map(([type, sv]) => (
+                  <div key={type} className="rounded-lg border border-wears-gold/40 bg-wears-gold/5 p-3">
+                    <p className="text-xs text-wears-espresso/60">
+                      {BOLIVAR_TYPE_LABEL[type] ?? type} (todos los métodos)
+                    </p>
+                    <p className="text-lg font-semibold text-wears-black">{formatUSD(sv.total)}</p>
+                    {sv.totalVES > 0 && (
+                      <p className="text-xs text-wears-espresso/60">{formatVES(sv.totalVES)}</p>
+                    )}
+                    <p className="text-xs text-wears-espresso/50">
+                      {sv.count} pago{sv.count === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
             {pendingSales.length > 0 && (
               <div className="mb-4 overflow-x-auto">
                 <table className="w-full text-sm">

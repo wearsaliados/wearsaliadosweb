@@ -724,6 +724,27 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     };
   }
 
+  // Punto de venta y pago móvil combinados de todos los métodos que los
+  // usan (Bolívares y Cashea), para cuadrar cada terminal/cuenta sin tener
+  // que sumar manualmente tarjeta por tarjeta.
+  const combinedByBolivarType = new Map<string, { total: number; totalVES: number; count: number }>();
+  for (const v of Object.values(totalByMethod)) {
+    if (!v.byBolivarType) continue;
+    for (const [type, sv] of Object.entries(v.byBolivarType)) {
+      const cur = combinedByBolivarType.get(type) ?? { total: 0, totalVES: 0, count: 0 };
+      cur.total = round2(cur.total + sv.total);
+      cur.totalVES = round2(cur.totalVES + sv.totalVES);
+      cur.count += sv.count;
+      combinedByBolivarType.set(type, cur);
+    }
+  }
+  const bolivarTypeTotals = [...combinedByBolivarType.entries()].map(([type, sv]) => ({
+    label: BOLIVAR_TYPE_LABEL[type] ?? type,
+    total: sv.total,
+    totalVES: sv.totalVES,
+    count: sv.count,
+  }));
+
   const closing = await prisma.$transaction(async (tx) => {
     const created = await tx.cashClosing.create({
       data: {
@@ -793,6 +814,16 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     "",
     "Por método de pago:",
     ...methodLines,
+    ...(bolivarTypeTotals.length
+      ? [
+          "",
+          "Punto de venta / pago móvil (todos los métodos):",
+          ...bolivarTypeTotals.map(
+            (b) =>
+              `- ${b.label}: ${formatUSD(b.total)}${b.totalVES > 0 ? ` — ${formatVES(b.totalVES)}` : ""} (${b.count} pago${b.count === 1 ? "" : "s"})`
+          ),
+        ]
+      : []),
     "",
     `Comisión de esta caja: ${formatUSD(commissionTotal)}`,
     ...(pendingExpenses.length
@@ -812,9 +843,14 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
       }`;
     })
     .join(", ");
+  const bolivarTypeSummary = bolivarTypeTotals
+    .map((b) => `${b.label} total ${formatUSD(b.total)}`)
+    .join(", ");
   const whatsappMessage = `${pendingSales.length} ventas, total ${formatUSD(totalUSD)}${
     expenseTotal > 0 ? `, gastos -${formatUSD(expenseTotal)}` : ""
-  }, comisión ${formatUSD(commissionTotal)}. ${methodSummary}`;
+  }, comisión ${formatUSD(commissionTotal)}. ${methodSummary}${
+    bolivarTypeSummary ? `. ${bolivarTypeSummary}` : ""
+  }`;
 
   const emailHtml = buildClosingEmailHtml({
     cashierName: cashier.name,
@@ -853,6 +889,7 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
     commissionTotal,
     expenseTotal,
     casheaPendingTotal,
+    bolivarTypeTotals,
     expenses: pendingExpenses.map((e) => ({
       type: e.type,
       description: e.description,
