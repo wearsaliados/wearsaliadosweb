@@ -376,6 +376,7 @@ model CasheaSettlement {
   id              String   @id @default(cuid())
   amountUSD       Float
   note            String?
+  receiptUrl      String?
   createdByUserId String?
   createdBy       User?    @relation(fields: [createdByUserId], references: [id])
   createdAt       DateTime @default(now())

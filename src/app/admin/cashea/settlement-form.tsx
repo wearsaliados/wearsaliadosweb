@@ -33,6 +33,15 @@ export default function SettlementForm() {
         placeholder="Nota (opcional)"
         className="flex-1 min-w-[10rem] rounded-lg border border-wears-tan/30 px-3 py-1.5 text-sm"
       />
+      <label className="flex items-center gap-1 text-xs text-wears-espresso/60">
+        Comprobante (opcional)
+        <input
+          name="receipt"
+          type="file"
+          accept="image/*,application/pdf"
+          className="w-48 rounded-lg border border-wears-tan/30 px-2 py-1 text-xs"
+        />
+      </label>
       <button
         type="submit"
         disabled={pending}

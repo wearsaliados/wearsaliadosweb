@@ -125,6 +125,7 @@ export default async function CasheaPage() {
                 <th className="py-2 pr-4">Monto</th>
                 <th className="py-2 pr-4">Nota</th>
                 <th className="py-2 pr-4">Registrado por</th>
+                <th className="py-2 pr-4">Comprobante</th>
               </tr>
             </thead>
             <tbody>
@@ -134,11 +135,25 @@ export default async function CasheaPage() {
                   <td className="py-2 pr-4 text-emerald-600">{formatUSD(s.amountUSD)}</td>
                   <td className="py-2 pr-4 text-wears-espresso/70">{s.note ?? "—"}</td>
                   <td className="py-2 pr-4 text-wears-espresso/60">{s.createdBy?.name ?? "—"}</td>
+                  <td className="py-2 pr-4">
+                    {s.receiptUrl ? (
+                      <a
+                        href={s.receiptUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-wears-gold underline"
+                      >
+                        Ver
+                      </a>
+                    ) : (
+                      <span className="text-wears-espresso/40">—</span>
+                    )}
+                  </td>
                 </tr>
               ))}
               {settlements.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="py-4 text-center text-wears-espresso/50">
+                  <td colSpan={5} className="py-4 text-center text-wears-espresso/50">
                     Aún no se ha registrado ningún pago de Cashea.
                   </td>
                 </tr>
