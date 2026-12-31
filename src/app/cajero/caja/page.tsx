@@ -1,7 +1,7 @@
 import { requireCashier } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatUSD, formatVES, formatDateTime, venezuelaMonthKey, formatMonthKey } from "@/lib/inventory";
-import { getPaymentBreakdown } from "@/lib/sale-payments";
+import { getPaymentBreakdown, groupSalesForDetail } from "@/lib/sale-payments";
 import { getSellerCommissionSummary } from "@/lib/seller-commissions";
 import SellerCommissionsSummary from "@/components/seller-commissions-summary";
 import CloseRegisterButton from "./close-register-button";
@@ -56,6 +56,11 @@ export default async function CajeroCajaPage() {
   }
   const { totalByMethod, labelByGroupId } = await getPaymentBreakdown(
     pendingSales,
+    (method) => PAYMENT_METHOD_LABEL[method] ?? method
+  );
+  const groupedDetails = groupSalesForDetail(
+    pendingSales,
+    labelByGroupId,
     (method) => PAYMENT_METHOD_LABEL[method] ?? method
   );
 
@@ -196,30 +201,23 @@ export default async function CajeroCajaPage() {
                   <thead>
                     <tr className="border-b border-wears-tan/20 text-left text-wears-espresso/60">
                       <th className="py-2 pr-4">Producto</th>
-                      <th className="py-2 pr-4">Cantidad</th>
                       <th className="py-2 pr-4">Total</th>
                       <th className="py-2 pr-4">Pago</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {pendingSales.map((s) => (
-                      <tr key={s.id} className="border-b border-wears-tan/10">
+                    {groupedDetails.map((d) => (
+                      <tr key={d.key} className="border-b border-wears-tan/10">
                         <td className="py-2 pr-4">
-                          {s.product.name}
-                          {s.isOnlineSale && (
+                          {d.productSummary}
+                          {d.isOnlineSale && (
                             <span className="ml-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
                               En línea
                             </span>
                           )}
                         </td>
-                        <td className="py-2 pr-4">{s.quantity}</td>
-                        <td className="py-2 pr-4 text-emerald-600">
-                          {formatUSD(s.quantity * s.unitPrice)}
-                        </td>
-                        <td className="py-2 pr-4 text-wears-espresso/70">
-                          {(s.groupId && labelByGroupId.get(s.groupId)) ??
-                            PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"]}
-                        </td>
+                        <td className="py-2 pr-4 text-emerald-600">{formatUSD(d.total)}</td>
+                        <td className="py-2 pr-4 text-wears-espresso/70">{d.paymentLabel}</td>
                       </tr>
                     ))}
                   </tbody>

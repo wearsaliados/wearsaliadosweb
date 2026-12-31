@@ -8,7 +8,7 @@ import { requireCashier } from "@/lib/auth";
 import { formatUSD, formatVES, formatDate, formatDateTime } from "@/lib/inventory";
 import { notifyAdmin, sendCustomerEmail } from "@/lib/notifications";
 import { getEffectiveRate } from "@/lib/exchange-rate";
-import { getPaymentBreakdown } from "@/lib/sale-payments";
+import { getPaymentBreakdown, groupSalesForDetail } from "@/lib/sale-payments";
 import { buildReceiptHtml, tallaLabel } from "./receipt-html";
 import { WEARS_LOGO_ICON_BASE64 } from "./logo-data";
 import { buildClosingEmailHtml } from "./closing-email-html";
@@ -803,12 +803,15 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
         : null;
     return [mainLine, ...subLines, ...(expenseLine ? [expenseLine] : []), ...(casheaLine ? [casheaLine] : [])];
   });
-  const detailLines = pendingSales.map((s, i) => {
-    const label = s.groupId ? labelByGroupId.get(s.groupId) : undefined;
-    return `${i + 1}. ${s.product.name} x${s.quantity} — ${formatUSD(s.quantity * s.unitPrice)} — ${
-      label ?? PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"]
-    } (${s.location.name}${s.isOnlineSale ? " · en línea" : ""})`;
-  });
+  const groupedDetails = groupSalesForDetail(
+    pendingSales,
+    labelByGroupId,
+    (method) => PAYMENT_METHOD_LABEL[method] ?? method
+  );
+  const detailLines = groupedDetails.map(
+    (d, i) =>
+      `${i + 1}. ${d.productSummary} — ${formatUSD(d.total)} — ${d.paymentLabel} (${d.locationName}${d.isOnlineSale ? " · en línea" : ""})`
+  );
   const expenseLines = pendingExpenses.map(
     (e, i) =>
       `${i + 1}. ${e.type === "GASTO" ? "Gasto" : "Inversión"}: ${e.description} — ${formatUSD(e.amountUSD)} (${PAYMENT_METHOD_LABEL[e.paymentMethod] ?? e.paymentMethod})`
@@ -904,14 +907,12 @@ export async function closeCashRegister(_prev: FormState): Promise<FormState> {
       amountUSD: e.amountUSD,
       methodLabel: PAYMENT_METHOD_LABEL[e.paymentMethod] ?? e.paymentMethod,
     })),
-    details: pendingSales.map((s) => ({
-      productName: s.product.name,
-      quantity: s.quantity,
-      total: s.quantity * s.unitPrice,
-      paymentLabel:
-        (s.groupId && labelByGroupId.get(s.groupId)) ?? PAYMENT_METHOD_LABEL[s.paymentMethod ?? "EFECTIVO"],
-      locationName: s.location.name,
-      isOnlineSale: s.isOnlineSale,
+    details: groupedDetails.map((d) => ({
+      productSummary: d.productSummary,
+      total: d.total,
+      paymentLabel: d.paymentLabel,
+      locationName: d.locationName,
+      isOnlineSale: d.isOnlineSale,
     })),
   });
 

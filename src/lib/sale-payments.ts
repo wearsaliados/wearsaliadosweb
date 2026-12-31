@@ -104,3 +104,60 @@ export async function getPaymentBreakdown<T extends SaleForBreakdown>(
 
   return { totalByMethod, labelByGroupId };
 }
+
+type SaleForDetail = {
+  id: string;
+  groupId: string | null;
+  paymentMethod: string | null;
+  quantity: number;
+  unitPrice: number;
+  isOnlineSale: boolean;
+  product: { name: string };
+  location: { name: string };
+};
+
+export type GroupedSaleDetail = {
+  key: string;
+  productSummary: string;
+  total: number;
+  paymentLabel: string;
+  locationName: string;
+  isOnlineSale: boolean;
+};
+
+/**
+ * Junta en una sola fila los productos de un mismo cobro (mismo groupId),
+ * para que el detalle del cierre muestre un solo método de pago por venta
+ * en vez de repetirlo al lado de cada producto.
+ */
+export function groupSalesForDetail<T extends SaleForDetail>(
+  sales: T[],
+  labelByGroupId: Map<string, string>,
+  labelFor: (method: string) => string
+): GroupedSaleDetail[] {
+  const order: string[] = [];
+  const groups = new Map<string, T[]>();
+  for (const s of sales) {
+    const key = s.groupId ?? s.id;
+    if (!groups.has(key)) {
+      groups.set(key, []);
+      order.push(key);
+    }
+    groups.get(key)!.push(s);
+  }
+  return order.map((key) => {
+    const items = groups.get(key)!;
+    const first = items[0];
+    const paymentLabel =
+      (first.groupId && labelByGroupId.get(first.groupId)) ??
+      labelFor(first.paymentMethod ?? "EFECTIVO");
+    return {
+      key,
+      productSummary: items.map((it) => `${it.product.name} x${it.quantity}`).join(", "),
+      total: items.reduce((sum, it) => sum + it.quantity * it.unitPrice, 0),
+      paymentLabel,
+      locationName: first.location.name,
+      isOnlineSale: items.some((it) => it.isOnlineSale),
+    };
+  });
+}

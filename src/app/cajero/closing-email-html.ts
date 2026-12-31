@@ -29,8 +29,8 @@ export type ClosingEmailExpenseRow = {
 };
 
 export type ClosingEmailDetailRow = {
-  productName: string;
-  quantity: number;
+  /** Uno o varios productos del mismo cobro, ya unidos en un solo texto (p. ej. "A x1, B x2"). */
+  productSummary: string;
   total: number;
   paymentLabel: string;
   locationName: string;
@@ -152,7 +152,7 @@ export function buildClosingEmailHtml(data: ClosingEmailData): string {
       (d, i) => `
       <div style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid ${BORDER};padding:8px 0;">
         <div style="font-size:13px;color:${NAVY};">
-          <span style="color:${MUTED_LIGHT};">${i + 1}.</span> ${escapeHtml(d.productName)} × ${d.quantity}
+          <span style="color:${MUTED_LIGHT};">${i + 1}.</span> ${escapeHtml(d.productSummary)}
           ${d.isOnlineSale ? `<span style="display:inline-block;background:#e4eefa;color:#2563a8;font-size:10px;font-weight:600;border-radius:999px;padding:1px 7px;margin-left:5px;">En línea</span>` : ""}
           <div style="font-size:11px;color:${MUTED_LIGHT};">${escapeHtml(d.paymentLabel)} · ${escapeHtml(d.locationName)}</div>
         </div>
