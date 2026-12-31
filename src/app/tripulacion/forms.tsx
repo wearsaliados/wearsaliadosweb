@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import { openCardByPhone, registerOnline, type PublicFormState } from "./actions";
 
 const initial: PublicFormState = {};
@@ -62,9 +62,29 @@ export function OpenCardForm() {
         disabled={pending}
         className="min-h-[52px] rounded-xl bg-wears-black px-5 text-base font-bold text-wears-cream disabled:opacity-60"
       >
-        {pending ? "Abriendo..." : "Ver mi tarjeta"}
+        {pending ? "Abriendo..." : "Ver mi tarjeta y mis premios"}
       </button>
       {state.error && <p className="text-sm font-medium text-red-600">{state.error}</p>}
     </form>
+  );
+}
+
+/** Botón del encabezado: baja a "Ya soy tripulante" y deja el cursor en el WhatsApp. */
+export function SeePrizesButton({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <a
+      href="#ya-soy-tripulante"
+      className={className}
+      onClick={(e) => {
+        const input = document.getElementById("open-phone") as HTMLInputElement | null;
+        if (!input) return;
+        e.preventDefault();
+        // El foco va primero (dentro del toque) para que el teléfono abra el teclado.
+        input.focus({ preventScroll: true });
+        document.getElementById("ya-soy-tripulante")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }}
+    >
+      {children}
+    </a>
   );
 }
