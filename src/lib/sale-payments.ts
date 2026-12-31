@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { formatUSD } from "@/lib/inventory";
 
 type Totals = { total: number; count: number; totalVES: number };
 export type MethodTotals = Record<
@@ -88,11 +89,13 @@ export async function getPaymentBreakdown<T extends SaleForBreakdown>(
         groupPayments
           .map((p) => {
             const base = labelFor(p.method);
-            if (p.bolivarType) {
-              const sub = BOLIVAR_TYPE_LABEL[p.bolivarType] ?? p.bolivarType;
-              return `${base} (${sub})`;
+            let label = p.bolivarType
+              ? `${base} (${BOLIVAR_TYPE_LABEL[p.bolivarType] ?? p.bolivarType})`
+              : base;
+            if (p.method === "CASHEA") {
+              label += ` · Inicial ${formatUSD(p.amountUSD)}`;
             }
-            return base;
+            return label;
           })
           .join(" + ")
       );
