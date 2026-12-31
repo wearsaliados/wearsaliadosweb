@@ -3,7 +3,7 @@ import { cleanSource, crewCounts } from "@/lib/crew";
 import { REFERRAL_MILES, WELCOME_GIFT_LIMIT, WELCOME_GIFT_MILES, normalizePhone, prettyPhone } from "@/lib/crew-ranks";
 import WearsAnchorLogo from "@/components/wears-logo";
 import CrewLadder from "./ladder";
-import { OpenCardForm, RegisterForm } from "./forms";
+import { OpenCardForm, RegisterForm, SeePrizesButton } from "./forms";
 
 
 export default async function TripulacionPage({
@@ -44,7 +44,7 @@ export default async function TripulacionPage({
               className="h-[1.3em] w-auto shrink-0 translate-y-[0.12em]"
             />
           </h1>
-          <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-wears-sand/75 sm:text-lg">
+          <p className="mx-auto mt-5 max-w-xl text-center text-[15px] leading-relaxed text-wears-sand/75 sm:text-lg">
             Cada dólar que gastas en Wears es <b className="text-wears-tan">1 milla</b>. Sube de rango, de Grumete a
             Capitán, y desbloquea premios que se van sumando.
           </p>
@@ -56,8 +56,7 @@ export default async function TripulacionPage({
                 <b className="text-xl text-wears-tan">{counts.total.toLocaleString("es-VE")}</b>
                 <span className="text-sm text-wears-sand/85">tripulantes a bordo</span>
               </p>
-              <a
-                href="#ya-soy-tripulante"
+              <SeePrizesButton
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-wears-tan px-5 py-2 text-sm font-bold text-wears-black shadow-lg shadow-black/30 transition hover:brightness-110"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -65,7 +64,7 @@ export default async function TripulacionPage({
                   <path d="M12 8v13M19 12v9H5v-9M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5" />
                 </svg>
                 Ver mis premios
-              </a>
+              </SeePrizesButton>
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/sello-venezuela.png" alt="Diseñado en Venezuela" width={400} height={384} className="h-12 w-auto shrink-0 opacity-90 sm:h-16" />
@@ -96,7 +95,7 @@ export default async function TripulacionPage({
             <p className="mb-4 mt-1 text-sm text-wears-espresso/70">Tu primer granizado Grumete va por nosotros.</p>
             <RegisterForm refPhone={refDigits ? prettyPhone(refDigits) : undefined} origen={cleanSource(origen) ?? (refDigits ? "referido" : undefined)} />
           </section>
-          <section id="ya-soy-tripulante" className="scroll-mt-6 rounded-2xl border border-wears-tan/30 bg-white p-5 target:border-wears-tan target:ring-4 target:ring-wears-tan/40">
+          <section id="ya-soy-tripulante" className="scroll-mt-6 rounded-2xl border border-wears-tan/30 bg-white p-5 transition focus-within:border-wears-tan focus-within:ring-4 focus-within:ring-wears-tan/40 target:border-wears-tan target:ring-4 target:ring-wears-tan/40">
             <h2 className="text-2xl font-extrabold">Ya soy tripulante</h2>
             <p className="mb-4 mt-1 text-sm text-wears-espresso/70">Escribe tu WhatsApp y mira tu rango, tus millas y tus premios.</p>
             <OpenCardForm />
